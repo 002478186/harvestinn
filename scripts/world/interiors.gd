@@ -246,7 +246,37 @@ func _inn() -> void:
 			var sp: Array = spots[f]
 			_put(sp[0], sp[1], sp[2], sp[3], true)
 	_add(tr("Buy inn furniture"), ORIGIN + Vector3(4.4, 0, -6.6), 1.8, func(): Screens.shop(w.main, "style"), "shop")
+	_dress_inn()
 	_sync_guests(guests)
+
+## Always-present cozy clutter (non-solid, so it never blocks walking) that fills the empty
+## corners and walls so the inn reads as lived-in rather than bare. Placed clear of the
+## kitchen line (z=-7.4), the dining tables and the left-wall guest rooms.
+func _dress_inn() -> void:
+	# a busy counter: board, jars, pan, drying plates
+	_put("restaurant/cuttingboard.gltf", 0.6, Vector3(-3.4, 0.95, -7.2))
+	_put("restaurant/jar_A_large.gltf", 0.6, Vector3(-2.9, 0.95, -7.25))
+	_put("restaurant/jar_C_small.gltf", 0.6, Vector3(-2.55, 0.95, -7.2))
+	_put("restaurant/pan_A.gltf", 0.6, Vector3(-4.3, 0.98, -7.3), 20)
+	_put("restaurant/dishrack_plates.gltf", 0.6, Vector3(-1.6, 0.95, -7.15))
+	# produce crates and a sack stacked in the back-left corner
+	_put("restaurant/crate_carrots.gltf", 0.6, Vector3(-5.4, 0, -7.0))
+	_put("restaurant/crate_tomatoes.gltf", 0.6, Vector3(-5.4, 0, -6.1), 15)
+	_put("village/sack.gltf", 3.0, Vector3(-5.2, 0, -5.2), -25)
+	# framed pictures on the back wall
+	_put("furniture/pictureframe_large_A.gltf", 1.0, Vector3(1.3, 2.4, -7.9))
+	_put("furniture/pictureframe_medium.gltf", 1.0, Vector3(3.4, 2.3, -7.9))
+	# a little reading nook in the front-right corner
+	_put("furniture/rug_rectangle_stripes_A.gltf", 0.7, Vector3(4.5, 0.02, 6.2))
+	_put("furniture/couch.gltf", 1.0, Vector3(4.5, 0, 6.7), 180)
+	_put("furniture/lamp_standing.gltf", 1.0, Vector3(5.5, 0, 6.3))
+	# warmth in the dining area itself (visible from the usual view): a big rug, potted plants
+	# in the gaps between tables, and framed pictures on the side walls
+	_put("furniture/rug_oval_A.gltf", 1.4, Vector3(0.4, 0.015, 1.4))
+	_put("furniture/cactus_medium_A.gltf", 0.8, Vector3(0.35, 0, -0.4))
+	_put("furniture/cactus_medium_A.gltf", 0.8, Vector3(0.35, 0, 3.3), 120)
+	_put("furniture/pictureframe_medium.gltf", 1.0, Vector3(5.92, 2.3, 1.4), -90)
+	_put("furniture/pictureframe_large_A.gltf", 1.0, Vector3(-5.92, 2.4, 3.0), 90)
 
 ## Guests are persistent nodes under `life` (not rebuilt): new ones walk in from the door
 ## and sit; served ones eat, pay with a coin pop and walk out (see serve_guest()).

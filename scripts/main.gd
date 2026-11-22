@@ -143,7 +143,7 @@ func _on_event(name: String, d: Dictionary) -> void:
 			Sfx.play("achieve")
 			hud.toast(tr("Achievement: %s!") % tr(GameData.achievements()[d["id"]]["name"]))
 		"tutorial":
-			if Game.model.tutorial_step().is_empty():
+			if Game.model.tutorial_step().is_empty() and not "--clean" in OS.get_cmdline_user_args():
 				Screens.goal_intro(self)
 				Screens.daily(self)
 		"helped": hud.toast(tr("%s watered one of your crops!") % d["name"])
