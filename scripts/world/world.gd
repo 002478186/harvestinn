@@ -286,6 +286,10 @@ func _scenery() -> void:
 	for p in [Vector3(-9, 0, 2), Vector3(11, 0, 3), Vector3(-20, 0, 22), Vector3(34, 0, -8), Vector3(-33, 0, -25), Vector3(-30, 0, 8)]:
 		_place(["village/rock_single_A.gltf", "village/rock_single_C.gltf", "village/rock_single_E.gltf"][r.randi() % 3], 5.0, p, r.randf() * 360.0, true)
 	_scatter_mesh(_tuft_mesh(), 4500, 1.0, r)
+	var fr := RandomNumberGenerator.new()
+	fr.seed = 19
+	for col in ["#E8647C", "#F4F4F4", "#C38BE8", "#FF9E3D"]:   # wildflowers dotted through the grass
+		_scatter_mesh(_flower_mesh(Color(col)), 150, 1.5, fr)
 	_square()
 	_pond(Vector3(-24, 0, 3), 7.0)
 	_place("farm/S_Well.glb", 1.3, Vector3(7, 0, -9), 0, true)
@@ -367,6 +371,29 @@ func _free_spot(p: Vector3, pad := 0.0) -> bool:
 	return true
 
 ## A grass tuft: 5 tapered blades, vertex-coloured dark at the root and sunlit at the tip.
+## A tiny six-petal wildflower (petals + a golden eye), lying flat so the top-down camera
+## reads the colour. Scattered sparsely in a few colours to break up the flat green.
+func _flower_mesh(petal: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var y := 0.16
+	var eye := Color("#FFD54A")
+	for k in 6:
+		var a0 := TAU * k / 6.0
+		var a1 := TAU * (k + 1) / 6.0
+		var p0 := Vector3(cos(a0), 0, sin(a0)) * 0.13 + Vector3(0, y, 0)
+		var p1 := Vector3(cos(a1), 0, sin(a1)) * 0.13 + Vector3(0, y, 0)
+		for v in [[Vector3(0, y, 0), eye], [p0, petal], [p1, petal]]:
+			st.set_color(v[1])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v[0])
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.95
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	st.set_material(mat)
+	return st.commit()
+
 func _tuft_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1070,6 +1097,41 @@ func _plot_label(i: int) -> String:
 		return "Harvest %s" % GameData.item_name(p["crop"])
 	return "%s · %s left" % [GameData.item_name(p["crop"]), UI.fmt_time(m.plot_remaining(i, Game.now()))]
 
+var _crop_mesh_cache := {}
+
+## The crop model's single mesh + its in-model transform, cached per growth stage, so the
+## four plants in a plot render as ONE MultiMesh batch instead of four separate scene
+## instances — roughly a 4x cut in crop draw calls, which dominate a full late-game farm.
+func _crop_mesh(stage: String) -> Dictionary:
+	if not _crop_mesh_cache.has(stage):
+		var out := {"mesh": null, "xform": Transform3D.IDENTITY}
+		var path := "res://assets/3d/crops/S_%s.glb" % stage
+		if ResourceLoader.exists(path):
+			var sc: Node = load(path).instantiate()
+			var mi := _first_mesh(sc)
+			if mi != null:
+				out["mesh"] = mi.mesh
+				out["xform"] = _rel_xform(sc, mi)
+			sc.free()
+		_crop_mesh_cache[stage] = out
+	return _crop_mesh_cache[stage]
+
+func _first_mesh(root: Node) -> MeshInstance3D:
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var nd = stack.pop_back()
+		if nd is MeshInstance3D and (nd as MeshInstance3D).mesh != null: return nd
+		for c in nd.get_children(): stack.append(c)
+	return null
+
+func _rel_xform(root: Node, node: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var cur: Node = node
+	while cur != null and cur != root:
+		if cur is Node3D: t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
+
 func _refresh_plot(i: int) -> void:
 	if i < 0 or i >= _plots.size(): return
 	var n := _plots[i]
@@ -1090,8 +1152,22 @@ func _refresh_plot(i: int) -> void:
 	crop.set_meta("stage", stage)
 	n.add_child(crop)
 	var sc := CROP_SCALE * (0.55 if stage.begins_with("BushBerries") or stage.begins_with("Pumpkin") or stage.begins_with("Watermelon") else 1.0)
-	for k in 4:   # four plants per plot
-		_place("crops/S_%s.glb" % stage, sc, Vector3(-0.5 + (k % 2), 0.12, -0.5 + (k / 2)), k * 90.0, false, crop)
+	var cm := _crop_mesh(stage)
+	if cm["mesh"] != null:   # four plants as one MultiMesh batch
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = cm["mesh"]
+		mm.instance_count = 4
+		for k in 4:
+			var outer := Transform3D(Basis(Vector3.UP, deg_to_rad(k * 90.0)).scaled(Vector3.ONE * sc),
+				Vector3(-0.5 + (k % 2), 0.12, -0.5 + (k / 2)))
+			mm.set_instance_transform(k, outer * cm["xform"])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		crop.add_child(mmi)
+	else:
+		for k in 4:   # fallback: four plant scenes if the mesh could not be extracted
+			_place("crops/S_%s.glb" % stage, sc, Vector3(-0.5 + (k % 2), 0.12, -0.5 + (k / 2)), k * 90.0, false, crop)
 	_cull(crop, 45.0)
 	_no_shadow(crop)   # small and many: shadows cost more draws than they add
 	crop.scale = Vector3(0.3, 0.3, 0.3)

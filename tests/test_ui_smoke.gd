@@ -99,6 +99,15 @@ func test_select_plots_and_plant_a_mix() -> bool:
 	truthy(main.hud.sel_bar != null, "selection bar shows")
 	main.choose_seed("wheat", 0)
 	eq([0, 1, 2].map(func(i): return m.s["plots"][i]["crop"]), ["wheat", "wheat", "wheat"], "all three planted with wheat")
+	await tree.process_frame
+	var crop0: Node = main.world._plots[0].get_node_or_null("Crop")
+	truthy(crop0 != null, "crop visuals spawned")
+	var mmi: MultiMeshInstance3D = null
+	if crop0:
+		for c in crop0.get_children():
+			if c is MultiMeshInstance3D: mmi = c
+	truthy(mmi != null, "the four plants render as one MultiMesh batch")
+	if mmi: eq(mmi.multimesh.instance_count, 4, "four instances in the batch")
 	eq(main.world.selected.size(), 0, "selection cleared")
 	main.world.select_all_empty()
 	eq(main.world.selected, [3, 4, 5], "all empty picks the rest")
