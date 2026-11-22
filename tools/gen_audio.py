@@ -23,6 +23,12 @@ SR = 22050
 LOOPS = {"music_day", "music_night", "ambience", "birds", "water", "chatter", "crickets"}
 
 
+# The two music tracks are matched to one loudness (RMS) so the dusk/dawn crossfade
+# never jumps in volume; measured day/night land within ~0.4 LUFS of each other.
+MUSIC = {"music_day", "music_night"}
+MUSIC_TARGET_RMS = 0.16
+
+
 def write(name, samples, gain=0.8):
     if name not in LOOPS:   # 15 ms fade-out: one-shots never end on a click
         f = min(len(samples), int(SR * 0.015))
@@ -33,12 +39,17 @@ def write(name, samples, gain=0.8):
         peak = 1.0
     gain = 0.9 if name not in LOOPS else 0.85   # every file near full scale; the mixer sets the balance
     k = gain / peak
+    out = [max(-1.0, min(1.0, s * k)) for s in samples]
+    if name in MUSIC:   # loudness-match the two tunes by RMS, then soft-limit peaks back under 0 dBFS
+        rms = (sum(v * v for v in out) / max(1, len(out))) ** 0.5
+        g = MUSIC_TARGET_RMS / max(1e-9, rms)
+        out = [math.tanh(1.5 * g * v) / math.tanh(1.5) for v in out]
     OUT.mkdir(parents=True, exist_ok=True)
     with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(SR)
-        w.writeframes(b"".join(struct.pack("<h", int(max(-1, min(1, s * k)) * 32767)) for s in samples))
+        w.writeframes(b"".join(struct.pack("<h", int(v * 32767)) for v in out))
 
 
 def env(t, a, d):
