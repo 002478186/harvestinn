@@ -23,7 +23,8 @@
     "online_market": 5,
     "friends": 5,
     "guest_rooms": 20,
-    "seasonal_events": 3
+    "seasonal_events": 3,
+    "traveling_merchant": 4
   },
   "parcels": {
     "_doc": "Fields you buy in the world: each parcel is cols x rows plots. The first one is the tutorial's first purchase.",
@@ -227,6 +228,16 @@
     "max_kinds": 3,
     "min_qty": 2,
     "max_qty": 6
+  },
+  "merchant": {
+    "_doc": "A traveling merchant surprises the player: for a few minutes they overpay (mult x the base price) for one random good you can make. Creates an act-now moment so no timer wait is ever dead air.",
+    "check_seconds": 90,
+    "chance_per_check": 0.22,
+    "duration_seconds": 300,
+    "cooldown_seconds": 900,
+    "mult_min": 2.0,
+    "mult_max": 3.0,
+    "max_qty": 20
   },
   "friends": {
     "help_reward_coins": 15,

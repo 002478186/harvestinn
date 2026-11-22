@@ -11,6 +11,7 @@ const ERRORS := {
 	"missing_items": "You don't have the ingredients", "queue_full": "All slots are busy",
 	"offline": "Connect to the internet to trade", "not_owned": "Build it first in the Shop",
 	"sell_cap": "The stall can't take more of that today", "max_level": "Already at the maximum",
+	"no_merchant": "The traveling trader has moved on",
 	"price_out_of_range": "That price is outside the allowed range", "listing_slots_full": "All listing slots are in use",
 	"not_enough_items": "Not enough items in your trade storage", "not_enough_coins": "Not enough coins in your trade wallet",
 	"already_sold": "Someone was quicker: that listing just sold", "expired": "That listing has expired",
@@ -538,6 +539,9 @@ static func market(main, tab := "village") -> void:
 	head.get_child(1).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(head)
 	var now := Game.now()
+	var offer := m.merchant_offer(now)
+	if not offer.is_empty():
+		body.add_child(_merchant_card(main, offer))
 	var ids: Array = m.s["inv"].keys()
 	ids.sort()
 	if ids.is_empty():
@@ -552,6 +556,38 @@ static func market(main, tab := "village") -> void:
 		var all := UI.button(tr_("All"), func(): _sell(main, id, mini(m.count(id), 200 - m.sold_today(id, Game.now())), tab), UI.WOOD_DARK)
 		p.get_child(0).add_child(all)
 		body.add_child(p)
+
+## The traveling trader's windfall card, pinned to the top of the village stall while
+## they're here: one good, a big premium, a live countdown, and a one-tap "sell all".
+static func _merchant_card(main, offer: Dictionary) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(Color("#FFE7A3"), 20, 4, UI.WOOD_DARK))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	v.add_child(UI.label(tr_("Traveling trader — today only!"), 26, UI.WOOD_DARK))
+	var r := HBoxContainer.new()
+	r.add_child(UI.icon_rect(UI.item_tex(offer["item"]), 72))
+	var info := UI.label(tr_("Wants %s · %d coins each (×%.1f) · %s left") % [tr_(offer["name"]),
+		int(offer["price"]), float(offer["mult"]), UI.fmt_time(float(offer["remaining"]))], 22, UI.INK, 700, false)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(info)
+	v.add_child(r)
+	var sellable := mini(Game.model.count(offer["item"]), int(offer["qty_left"]))
+	var btn := UI.button(tr_("Sell %d for %d coins") % [sellable, sellable * int(offer["price"])] if sellable > 0 else tr_("Make some %s to sell") % tr_(offer["name"]),
+		func(): _sell_merchant(main), UI.MEADOW if sellable > 0 else UI.WOOD_DARK)
+	btn.disabled = sellable <= 0
+	v.add_child(btn)
+	return p
+
+static func _sell_merchant(main) -> void:
+	var err: String = Game.model.sell_to_merchant(9999, Game.now())
+	if err != "":
+		main.say_error(err)
+		return
+	Sfx.play("coins")
+	main.hud.fly(UI.icon("coin"), main.hud.root.get_viewport_rect().size / 2, "coins")
+	market(main, "village")
 
 static func _sell(main, id: String, qty: int, tab: String) -> void:
 	var err: String = Game.model.sell(id, qty, Game.now())

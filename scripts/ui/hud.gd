@@ -29,6 +29,7 @@ func _ready() -> void:
 	_build_side(safe)
 	_build_ribbon(safe)
 	_build_goals(safe)
+	_build_ticker(safe)
 	edge_arrow.polygon = PackedVector2Array([Vector2(34, 0), Vector2(-18, -26), Vector2(-8, 0), Vector2(-18, 26)])
 	edge_arrow.color = Color("#FFD54A")
 	edge_arrow.visible = false
@@ -53,7 +54,13 @@ func _ready() -> void:
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_toast)
 	Game.event.connect(_on_event)
+	var ticker_timer := Timer.new()
+	ticker_timer.wait_time = 1.0
+	ticker_timer.autostart = true
+	ticker_timer.timeout.connect(_refresh_ticker)
+	add_child(ticker_timer)
 	_refresh()
+	_refresh_ticker()
 
 ## Notch / home-indicator margins in viewport units.
 func _safe_margins() -> Vector2:
@@ -244,6 +251,76 @@ func _refresh_ribbon() -> void:
 	var names: Array = GameData.unlocks_at(lv).map(func(u): return tr(u["name"]))
 	_next_text.text = tr("Level %d unlocks: %s") % [lv, ", ".join(names.slice(0, 3)) + ("…" if names.size() > 3 else "")] if not names.is_empty() else tr("Level %d: keep growing!") % lv
 
+## The "next reward" ticker, top-centre: always shows the soonest crop/workshop/animal
+## with a live countdown, and flips to a pulsing green "collect!" the instant something is
+## ready. The anti-boredom anchor — the player can always see the next payoff coming.
+var _ticker: PanelContainer
+var _ticker_label: Label
+var _ticker_icon: TextureRect
+var _ticker_pulse: Tween
+
+func _build_ticker(safe: Vector2) -> void:
+	_ticker = PanelContainer.new()
+	_ticker.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_ticker.position = Vector2(-165, safe.x + 166)
+	_ticker.custom_minimum_size = Vector2(330, 0)
+	_ticker.add_theme_stylebox_override("panel", UI.box(Color(1, 0.97, 0.88, 0.95), 22, 3))
+	_ticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker.add_child(h)
+	_ticker_icon = UI.icon_rect(UI.icon("clock"), 40)
+	_ticker_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(_ticker_icon)
+	_ticker_label = UI.label("", 26, UI.INK, 700, false)
+	_ticker_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(_ticker_label)
+	_ticker.visible = false
+	root.add_child(_ticker)
+
+func _refresh_ticker() -> void:
+	if _ticker == null or Game.model == null: return
+	var nr := Game.model.next_ready(Game.now())
+	if nr.is_empty():
+		_ticker.visible = false
+		_stop_ticker_pulse()
+		return
+	_ticker.visible = true
+	if bool(nr["ready"]):
+		var n := int(nr.get("count", 1))
+		_ticker_label.text = tr("%s ready!") % tr(nr["label"]) if n <= 1 else tr("%d ready to collect!") % n
+		_ticker_icon.texture = UI.icon("gift")
+		_ticker.add_theme_stylebox_override("panel", UI.box(UI.MEADOW, 22, 3))
+		_ticker_label.add_theme_color_override("font_color", Color.WHITE)
+		_start_ticker_pulse()
+	else:
+		_ticker_label.text = "%s  %s" % [tr(nr["label"]), _fmt_dur(float(nr["remaining"]))]
+		_ticker_icon.texture = UI.icon("clock")
+		_ticker.add_theme_stylebox_override("panel", UI.box(Color(1, 0.97, 0.88, 0.95), 22, 3))
+		_ticker_label.add_theme_color_override("font_color", UI.INK)
+		_stop_ticker_pulse()
+
+func _start_ticker_pulse() -> void:
+	if _ticker_pulse != null and _ticker_pulse.is_valid(): return
+	_ticker_pulse = create_tween().set_loops()
+	_ticker_pulse.tween_property(_ticker, "modulate:a", 0.55, 0.5).set_trans(Tween.TRANS_SINE)
+	_ticker_pulse.tween_property(_ticker, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+
+func _stop_ticker_pulse() -> void:
+	if _ticker_pulse != null and _ticker_pulse.is_valid():
+		_ticker_pulse.kill()
+	_ticker_pulse = null
+	if _ticker != null: _ticker.modulate.a = 1.0
+
+## "0:44", "3:20", "1h 2m" — compact enough for the pill at any timer length.
+func _fmt_dur(sec: float) -> String:
+	var t := int(ceil(sec))
+	if t >= 3600: return "%dh %dm" % [t / 3600, (t % 3600) / 60]
+	if t >= 60: return "%d:%02d" % [t / 60, t % 60]
+	return "0:%02d" % t
+
 ## Today's goals, top left (after the tutorial): progress, then a Claim button when done.
 var goals_box := VBoxContainer.new()
 
@@ -318,6 +395,15 @@ func _on_event(name: String, d: Dictionary) -> void:
 	match name:
 		"level_up":
 			queue_popup(func(): _level_up_popup(d))
+		"merchant":
+			if d.get("new", false):
+				var o := Game.model.merchant_offer(Game.now())
+				if not o.is_empty():
+					Sfx.play("achieve")
+					banner(tr("A traveling trader wants %s — pays ×%.1f! Hurry.") % [tr(o["name"]), float(o["mult"])],
+						func(): nav.emit("market"), "Trade")
+			elif d.get("gone", false):
+				clear_banner()
 		_:
 			pass
 	if name in ["coins", "gems", "xp", "reputation", "reset", "level_up"]:
@@ -325,6 +411,8 @@ func _on_event(name: String, d: Dictionary) -> void:
 	if name in ["reputation", "level_up", "reset", "rep_tier"]: _refresh_ribbon()
 	if name in ["harvest", "plot", "served", "sold", "collect", "animal", "job", "goal", "tutorial", "level_up", "reset"]:
 		_refresh_goals.call_deferred()
+	if name in ["harvest", "plot", "collect", "animal", "job", "reset"]:
+		_refresh_ticker.call_deferred()
 
 func _refresh() -> void:
 	var s := Game.model.s
@@ -368,7 +456,7 @@ func fly(tex: Texture2D, from: Vector2, target: String) -> void:
 		bt.tween_property(dest, "scale", Vector2.ONE, 0.12))
 
 ## Persistent hint strip (e.g. "Planting Carrot — tap empty plots").
-func banner(text: String, on_close: Callable) -> void:
+func banner(text: String, on_close: Callable, btn := "Done") -> void:
 	clear_banner()
 	_banner = PanelContainer.new()
 	_banner.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -381,7 +469,7 @@ func banner(text: String, on_close: Callable) -> void:
 	var l := UI.label(text, 28)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
-	h.add_child(UI.button(tr("Done"), func(): clear_banner(); on_close.call(), UI.MEADOW))
+	h.add_child(UI.button(tr(btn), func(): clear_banner(); on_close.call(), UI.MEADOW))
 	root.add_child(_banner)
 
 func clear_banner() -> void:

@@ -23,6 +23,34 @@ func test_plant_costs_seed_and_harvest_after_timer() -> bool:
 	eq(m.s["xp"], 1, "xp")
 	return true
 
+func test_next_ready_drives_the_countdown_ticker() -> bool:
+	eq(m.next_ready(1000.0).size(), 0, "nothing growing yet")
+	m.plant(0, "wheat", 1000.0)     # 45s
+	m.plant(1, "carrot", 1000.0)    # 150s
+	var nr := m.next_ready(1000.0)
+	eq(nr["kind"], "plot", "soonest is a crop")
+	eq(nr["label"], "Wheat", "names the soonest crop, not the carrot")
+	eq(nr["remaining"], 45.0, "live countdown")
+	truthy(not nr["ready"], "not ready yet")
+	eq(nr["count"], 0, "none ready now")
+	var done := m.next_ready(1045.0)
+	truthy(done["ready"], "wheat ready on time")
+	eq(done["count"], 1, "one ready, carrot still growing")
+	eq(m.next_ready(1150.0)["count"], 2, "both ready")
+	return true
+
+func test_next_ready_spans_crops_buildings_and_animals() -> bool:
+	m.s["level"] = 20
+	m.s["coins"] += 100000
+	m.build("mill")
+	m.add_items({"wheat": 9})
+	m.queue_recipe("mill", "flour", 2000.0)   # 120s -> ready 2120
+	m.plant(0, "tomato", 2000.0)              # 1200s, far off
+	var nr := m.next_ready(2000.0)
+	eq(nr["kind"], "building", "the flour finishes before the tomato")
+	eq(nr["label"], "Flour", "labelled by its output")
+	return true
+
 func test_locked_crop_and_no_coins() -> bool:
 	eq(m.plant(0, "pumpkin", 0.0), "locked", "pumpkin locked at L1")
 	m.s["coins"] = 0

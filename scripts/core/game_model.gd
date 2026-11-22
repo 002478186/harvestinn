@@ -231,6 +231,47 @@ func tick(now: float) -> void:
 	tick_inn(now)
 	if is_unlocked(GameData.economy()["features"]["delivery_board"]):
 		refresh_deliveries(now)
+	merchant_tick(now)
+
+## The soonest reward the player is waiting on, across growing crops, workshop queues and
+## animals mid-cycle. Drives the always-on HUD ticker so there is never a dead "nothing is
+## happening" moment: it always shows either a live countdown or a "collect now" nudge.
+## Returns {} only when truly nothing is in progress (early game / everything collected).
+## Fields: kind ("plot"|"building"|"animal"), id (plot index / building id / housing id),
+## label (human item name), remaining (seconds, 0.0 when ready), ready (bool), count
+## (how many things are ready now, for the "3 ready" badge).
+func next_ready(now: float) -> Dictionary:
+	var cands: Array = []   # (GDScript lambdas capture locals by value, so gather then reduce)
+	for i in s["plots"].size():
+		var p: Dictionary = s["plots"][i]
+		if p["crop"] != "":
+			cands.append({"kind": "plot", "id": i, "label": GameData.item_name(p["crop"]),
+				"remaining": maxf(0.0, float(p["ready_at"]) - now)})
+	for bid in s["buildings"]:
+		var q: Array = s["buildings"][bid]["queue"]
+		if not q.is_empty():
+			var outs: Dictionary = GameData.recipes()[q[0]["recipe"]]["outputs"]
+			var nm: String = GameData.item_name(outs.keys()[0]) if not outs.is_empty() else str(q[0]["recipe"])
+			cands.append({"kind": "building", "id": bid, "label": nm,
+				"remaining": maxf(0.0, float(q[0]["end"]) - now)})
+	for h in s["animals"]:
+		for i in s["animals"][h].size():
+			var a: Dictionary = s["animals"][h][i]
+			if float(a["cycle_end"]) > 0.0:
+				var prod: Array = GameData.animals()[a["type"]]["products"]
+				var nm2: String = GameData.item_name(prod[0]["item"]) if not prod.is_empty() else "Goods"
+				cands.append({"kind": "animal", "id": h, "label": nm2,
+					"remaining": maxf(0.0, float(a["cycle_end"]) - now)})
+	if cands.is_empty(): return {}
+	var best: Dictionary = cands[0]
+	var ready_count := 0
+	for c in cands:
+		if float(c["remaining"]) <= 0.0001: ready_count += 1
+		if float(c["remaining"]) < float(best["remaining"]): best = c
+	best = best.duplicate()
+	best["ready"] = float(best["remaining"]) <= 0.0001
+	best["count"] = ready_count
+	return best
 
 # ------------------------------------------------------------ tutorial
 
@@ -686,6 +727,71 @@ func fulfill_delivery(i: int, now: float) -> String:
 func skip_delivery(i: int, now: float) -> void:
 	s["deliveries"][i] = {"items": {}, "ready_at": now + float(GameData.economy()["delivery"]["refresh_seconds"])}
 	event.emit("delivery", {})
+
+# ------------------------------------------------------------ traveling merchant
+# A surprise buyer who, for a few minutes, overpays for one random good you can make.
+# Turns any "waiting for timers" lull into an act-now moment. Does not count against the
+# ordinary market's daily sell cap — it's a one-off windfall.
+
+## The live offer, or {} when no merchant is here. {item, name, mult, qty_left, remaining, price}
+func merchant_offer(now: float) -> Dictionary:
+	var m: Dictionary = s.get("merchant", {})
+	if m.is_empty() or float(m["expires_at"]) <= now or int(m["qty_left"]) <= 0:
+		return {}
+	return {"item": m["item"], "name": GameData.item_name(m["item"]), "mult": float(m["mult"]),
+		"qty_left": int(m["qty_left"]), "remaining": float(m["expires_at"]) - now,
+		"price": maxi(1, int(round(GameData.item_price(m["item"]) * float(m["mult"]))))}
+
+func sell_to_merchant(qty: int, now: float) -> String:
+	var o := merchant_offer(now)
+	if o.is_empty(): return "no_merchant"
+	qty = mini(qty, mini(int(o["qty_left"]), count(o["item"])))
+	if qty <= 0: return "missing_items"
+	remove_items({o["item"]: qty})
+	add_coins(int(o["price"]) * qty)
+	stat("sold", qty)
+	stat("merchant_sales", qty)
+	var m: Dictionary = s["merchant"]
+	m["qty_left"] = int(m["qty_left"]) - qty
+	if int(m["qty_left"]) <= 0:
+		s["merchant"] = {}
+		event.emit("merchant", {"gone": true})
+	else:
+		event.emit("merchant", {"item": o["item"]})
+	return ""
+
+## Called each tick: retire an expired/exhausted merchant, then now and then send a new one.
+func merchant_tick(now: float) -> void:
+	if not is_unlocked(GameData.economy()["features"]["traveling_merchant"]): return
+	if not tutorial_step().is_empty(): return
+	var m: Dictionary = s.get("merchant", {})
+	if not m.is_empty() and (float(m["expires_at"]) <= now or int(m["qty_left"]) <= 0):
+		s["merchant"] = {}
+		event.emit("merchant", {"gone": true})
+		m = {}
+	if not m.is_empty(): return                      # one merchant at a time
+	var cfg: Dictionary = GameData.economy()["merchant"]
+	if now < float(s.get("merchant_check", 0.0)):    # only roll the dice once per check window
+		return
+	s["merchant_check"] = now + float(cfg["check_seconds"])
+	var r := _rng()
+	var roll := r.randf()
+	_save_rng(r)
+	if roll < float(cfg["chance_per_check"]):
+		_spawn_merchant(now)
+
+func _spawn_merchant(now: float) -> void:
+	var cfg: Dictionary = GameData.economy()["merchant"]
+	var pool := producible()
+	if pool.is_empty(): return
+	var r := _rng()
+	var item: String = pool[r.randi_range(0, pool.size() - 1)]
+	var mult := snappedf(r.randf_range(float(cfg["mult_min"]), float(cfg["mult_max"])), 0.1)
+	_save_rng(r)
+	s["merchant"] = {"item": item, "mult": mult, "qty_left": int(cfg["max_qty"]),
+		"expires_at": now + float(cfg["duration_seconds"]), "arrived": now}
+	s["merchant_check"] = now + float(cfg["duration_seconds"]) + float(cfg["cooldown_seconds"])
+	event.emit("merchant", {"item": item, "mult": mult, "new": true})
 
 # ------------------------------------------------------------ shop: storage, land, cosmetics
 
