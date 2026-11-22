@@ -100,8 +100,27 @@ func _graft(skel: Skeleton3D, model_name: String, part: String) -> void:
 	skel.add_child(mi)
 	mi.skeleton = mi.get_path_to(skel)
 
+## Soft crowd separation (metres): a walking person eases out of overlaps with other
+## people and the player instead of passing through them. Only applied while walking, so
+## seated inn guests and idle strollers are never nudged.
+const SEP_RADIUS := 1.0
+const SEP_PUSH := 1.6
+
 func _ready() -> void:
+	add_to_group("crowd")
 	play("Idle")
+
+## The sideways nudge away from nearby people this frame (zero when clear).
+func _separation() -> Vector3:
+	var push := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("crowd"):
+		if other == self or not is_instance_valid(other): continue
+		var away: Vector3 = global_position - (other as Node3D).global_position
+		away.y = 0.0
+		var dist := away.length()
+		if dist > 0.001 and dist < SEP_RADIUS:
+			push += away / dist * (1.0 - dist / SEP_RADIUS)
+	return push.limit_length(1.0)
 
 func _strip(n: Node) -> void:
 	for ch in n.get_children():
@@ -174,6 +193,7 @@ func _process(dt: float) -> void:
 			if _arrived.is_valid(): _arrived.call()
 		return
 	global_position += d.normalized() * minf(speed * dt, d.length())
+	global_position += _separation() * (SEP_PUSH * dt)   # steer around other people and the player
 	rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 8.0))
 
 ## Seated eating: the right arm and head play Use_Item (looped) over Sit_Chair_Idle.
