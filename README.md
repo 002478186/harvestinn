@@ -74,6 +74,9 @@ how to wire AdMob, Google Play Billing and StoreKit. The game is fully playable 
 `-- --shot=out.png` saves a screenshot and quits · `python3 tools/dev_backend.py` runs a local backend.
 Regenerate assets: `tools/gen_art.py`, `tools/gen_audio.py`, `tools/build_branding.py`.
 
+**Rendering effects.** Twelve effects, each with its own switch (`scripts/world/fx.gd`): `godot --path . -- --on=1,2,3` turns on only those, `--on=` turns all off, no flag turns all on.
+`tools/look.sh out.png pond on=7,8` takes the same picture with chosen effects (views: square, fields, pond, rocks, trees, night, inn); add `perf=1` for frame time.
+
 ## Localization
 UI strings are English source text passed through Godot's `tr()`. Add a translation CSV/PO
 in Project Settings → Localization. Dialogue lives in `data/dialogue/<lang>.json`.

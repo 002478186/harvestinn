@@ -132,6 +132,7 @@ func _environment() -> void:
 	day.sun = sun
 	day.env = env
 	day.sky = sky
+	day.start_fx(self)
 	add_child(day)
 	_night_sky()
 
@@ -218,6 +219,17 @@ func _mat(color: Color, rough := 0.9) -> StandardMaterial3D:
 	m.roughness = rough
 	return m
 
+## Tilled earth: the plain colour, or the shared surface shader when its effects are on.
+func _soil(color: Color) -> Material:
+	var m := _mat(color)
+	if not Fx.any([Fx.NOISE, Fx.NORMALS]): return m
+	m.albedo_color = Toon.grade(color)
+	if not _soils.has(color):
+		_soils[color] = Fx.upgraded(m)
+		_soils[color].set_shader_parameter("earth", 1.0)
+	return _soils[color]
+var _soils := {}
+
 func _ground() -> void:
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.035
@@ -240,6 +252,11 @@ func _ground() -> void:
 	plane.mesh = pm
 	plane.material_override = m
 	add_child(plane)
+	var fancy := Fx.any([Fx.NOISE, Fx.NORMALS, Fx.ROUGH])
+	if fancy:   # paths are painted into the ground itself, so their edges can be ragged
+		var rects := PackedVector4Array()
+		for p in PATHS: rects.append(Vector4(p[0].x, p[0].z, p[1].x / 2.0, p[1].y / 2.0))
+		plane.material_override = Fx.material("ground", {"grass_tex": tex, "rects": rects, "path_color": Toon.grade(Color("#D8B67E"))})
 	var floor := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -249,7 +266,7 @@ func _ground() -> void:
 	floor.add_child(shape)
 	add_child(floor)
 	# dirt paths: village square and the lane down to the fields
-	for p in PATHS:
+	for p in ([] if fancy else PATHS):
 		var path := MeshInstance3D.new()
 		var q := PlaneMesh.new()
 		q.size = p[1]
@@ -334,6 +351,15 @@ void fragment() {
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	water.material_override = mat
+	if Fx.any([Fx.MIRROR, Fx.CAUSTICS]):
+		var wm := Fx.material("water", {"radius": radius, "centre": at})
+		water.material_override = wm
+		water.layers = Fx.OVERLAY_LAYER
+		day.waters.append(wm)
+		if Fx.on(Fx.MIRROR) and radius > 3.0:
+			var mirror := preload("res://scripts/world/mirror.gd").new()
+			mirror.setup(water.position.y + 0.025, wm, at, radius)
+			add_child(mirror)
 	add_child(water)
 	var rim := MeshInstance3D.new()
 	var torus := TorusMesh.new()
@@ -423,6 +449,8 @@ void vertex() {
 	VERTEX.z += cos(TIME * 1.2 + w.x * 0.25) * 0.05 * VERTEX.y;
 }
 void fragment() { ALBEDO = COLOR.rgb; ROUGHNESS = 1.0; }"""
+	if Fx.on(Fx.SSS):   # blades glow when the sun is behind them
+		sh.code = sh.code.replace("ROUGHNESS = 1.0;", "ROUGHNESS = 1.0; BACKLIGHT = COLOR.rgb * vec3(1.3, 1.2, 0.4);")
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
 	st.set_material(mat)
@@ -500,6 +528,12 @@ func _lamp(at: Vector3) -> void:
 	glow.emission_energy_multiplier = 1.5
 	bulb.material_override = glow
 	add_child(bulb)
+	if Fx.on(Fx.FIRE):   # a real flame in the lantern after dusk
+		bulb.scale = Vector3.ONE * 0.55
+		var fl := Fx.flame(Vector2(0.7, 1.05))
+		fl.position = at + Vector3(0, 2.6, 0)
+		add_child(fl)
+		day.night_fx.append(fl)
 	var light := OmniLight3D.new()
 	light.light_color = Color("#FFC870")
 	light.light_energy = 1.6
@@ -599,7 +633,7 @@ func rebuild() -> void:
 		bm.size = Vector3(PLOT - 0.25, 0.18, PLOT - 0.25)
 		soil.mesh = bm
 		soil.position.y = 0.05
-		soil.material_override = _mat(Color("#7A4E2D"))
+		soil.material_override = _soil(Color("#7A4E2D"))
 		n.add_child(soil)
 		for k in 3:   # furrows
 			var f := MeshInstance3D.new()
@@ -607,7 +641,7 @@ func rebuild() -> void:
 			fm.size = Vector3(PLOT - 0.5, 0.05, 0.12)
 			f.mesh = fm
 			f.position = Vector3(0, 0.16, -0.6 + k * 0.6)
-			f.material_override = _mat(Color("#5E3A20"))
+			f.material_override = _soil(Color("#5E3A20"))
 			n.add_child(f)
 		var tl := Label3D.new()
 		tl.name = "Timer"
@@ -1240,11 +1274,21 @@ func dust(at: Vector3, amount := 12, size := 0.16) -> void:
 	p.mesh = ball(size, 6)
 	var mat := _mat(Color("#C9A57A"))
 	p.material_override = mat
+	if Fx.on(Fx.NOISE):   # soft see-through dust instead of little balls
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * size * 5.0
+		p.mesh = q
+		p.material_override = _puff_mat()
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.global_position = at + Vector3(0, 0.2, 0)
 	p.emitting = true
 	p.finished.connect(p.queue_free)
+
+var _puff: ShaderMaterial
+func _puff_mat() -> ShaderMaterial:
+	if _puff == null: _puff = Fx.material("puff")
+	return _puff
 
 ## A sprite pops up from `at`; with a HUD `target` it then flies there, else it just fades.
 func pop_icon(tex: Texture2D, at: Vector3, target: String) -> void:

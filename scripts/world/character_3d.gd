@@ -108,7 +108,34 @@ const SEP_PUSH := 1.6
 
 func _ready() -> void:
 	add_to_group("crowd")
+	if Fx.on(Fx.AO): add_child(_contact())
 	play("Idle")
+
+## A soft dark patch under the feet.
+static var _patch: StandardMaterial3D
+func _contact() -> MeshInstance3D:
+	if _patch == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0.06, 0.03, 0.04, 0.62))
+		g.set_color(1, Color(0.06, 0.03, 0.04, 0.0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		_patch = StandardMaterial3D.new()
+		_patch.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_patch.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_patch.albedo_texture = t
+		_patch.render_priority = -1
+	var mi := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(1.7, 1.7)
+	mi.mesh = q
+	mi.material_override = _patch
+	mi.position.y = 0.035
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 ## The sideways nudge away from nearby people this frame (zero when clear).
 func _separation() -> Vector3:
@@ -143,13 +170,14 @@ void fragment() {
 	ROUGHNESS = 0.9;
 	RIM = 0.35;
 	RIM_TINT = 0.6;
+	//EDGE
 }"""
 static var _cloth: Shader
 
 func _tint(n: Node, tint: Color) -> void:
 	if _cloth == null:
 		_cloth = Shader.new()
-		_cloth.code = CLOTH
+		_cloth.code = CLOTH if not Fx.on(Fx.RIM) else CLOTH.replace("//EDGE", "EMISSION = vec3(1.0, 0.72, 0.4) * smoothstep(0.55, 0.88, 1.0 - max(dot(NORMAL, VIEW), 0.0)) * 0.75;")
 	for ch in n.find_children("*", "MeshInstance3D", true, false):
 		if not ["_Body", "_Leg", "_Cape", "_Hat", "_Helmet"].any(func(p): return ch.name.contains(p)): continue
 		for i in ch.mesh.get_surface_count():

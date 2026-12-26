@@ -19,11 +19,15 @@ static func style_node(n: Node) -> void:
 			for i in mi.mesh.get_surface_count():
 				_style(mi.get_surface_override_material(i))
 				_style(mi.mesh.surface_get_material(i))
+		Fx.surface(mi)
 	elif n is MultiMeshInstance3D:
 		var mm := n as MultiMeshInstance3D
 		_style(mm.material_override)
 		if mm.multimesh and mm.multimesh.mesh:
-			for i in mm.multimesh.mesh.get_surface_count(): _style(mm.multimesh.mesh.surface_get_material(i))
+			for i in mm.multimesh.mesh.get_surface_count():
+				_style(mm.multimesh.mesh.surface_get_material(i))
+				var up := Fx.upgraded(mm.multimesh.mesh.surface_get_material(i))
+				if up: mm.multimesh.mesh.surface_set_material(i, up)
 
 static func _style(m: Material) -> void:
 	if not m is StandardMaterial3D or m.has_meta("toon"): return

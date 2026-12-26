@@ -104,6 +104,24 @@ func _room(size: Vector2) -> void:
 		l.shadow_enabled = false
 		l.position = o + p
 		add_child(l)
+	for ch in get_children():   # boards, beams and walls get the shared surface too
+		if ch is MeshInstance3D and ch.material_override is StandardMaterial3D:
+			var up := Fx.upgraded(ch.material_override)
+			if up: ch.material_override = up
+
+## Flames that light what's around them (only with the fire effect on).
+func _hearth(local: Vector3) -> void:
+	if not Fx.on(Fx.FIRE): return
+	for k in 3:
+		var fl := Fx.flame(Vector2(0.42, 0.6))
+		fl.position = ORIGIN + local + Vector3(-0.35 + k * 0.35, 0, 0)
+		add_child(fl)
+	var l := OmniLight3D.new()
+	l.light_color = Color("#FF8A3C")
+	l.light_energy = 2.2
+	l.omni_range = 4.5
+	l.position = ORIGIN + local + Vector3(0, 0.6, 0.6)
+	add_child(l)
 
 func _box(size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -172,6 +190,7 @@ func _inn() -> void:
 	_put("restaurant/fridge_A_decorated.gltf", 0.75, Vector3(-0.1, 0, -7.4), 0, true)
 	_put("restaurant/extractorhood.gltf", 0.75, Vector3(-4.6, 2.2, -7.7))
 	_put("restaurant/pot_A.gltf", 0.6, Vector3(-4.7, 0.95, -7.3))
+	_hearth(Vector3(-4.6, 0.95, -6.95))
 	var chef := Character3D.make("Barbarian", Color.WHITE)
 	chef.position = ORIGIN + Vector3(-3.1, 0, -6.2)
 	chef.scale = Vector3.ONE * 0.8
