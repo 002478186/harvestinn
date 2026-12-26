@@ -24,6 +24,10 @@ const BUILDINGS := {
 	"sheep_pen": ["farm/S_OpenBarn.glb", 0.75, Vector3(29, 0, 33), 0],
 }
 const MARKET := ["village/building_market_red.gltf", 5.0, Vector3(-15, 0, -8), 30]
+## Ground features, shared with the minimap so the map always matches the valley.
+const PATHS := [[Vector3(0, 0.01, -6), Vector2(34, 6)], [Vector3(0, 0.01, 18), Vector2(4.5, 30)], [Vector3(16, 0.013, 17), Vector2(28, 4)]]   # dirt: square, lane to the fields, lane to the pens
+const POND := [Vector3(-24, 0, 3), 7.0]
+const FOUNTAIN := Vector3(0, 0, -5.5)
 ## NPC id -> [model, tint, position, what interacting opens]
 const NPCS := {
 	"innkeeper": ["Mage", Color("#7CC35A"), Vector3(-2.5, 0, -9.5), "inn"],
@@ -245,7 +249,7 @@ func _ground() -> void:
 	floor.add_child(shape)
 	add_child(floor)
 	# dirt paths: village square and the lane down to the fields
-	for p in [[Vector3(0, 0.01, -6), Vector2(34, 6)], [Vector3(0, 0.01, 18), Vector2(4.5, 30)], [Vector3(16, 0.013, 17), Vector2(28, 4)]]:
+	for p in PATHS:
 		var path := MeshInstance3D.new()
 		var q := PlaneMesh.new()
 		q.size = p[1]
@@ -291,7 +295,7 @@ func _scenery() -> void:
 	for col in ["#E8647C", "#F4F4F4", "#C38BE8", "#FF9E3D"]:   # wildflowers dotted through the grass
 		_scatter_mesh(_flower_mesh(Color(col)), 150, 1.5, fr)
 	_square()
-	_pond(Vector3(-24, 0, 3), 7.0)
+	_pond(POND[0], POND[1])
 	_place("farm/S_Well.glb", 1.3, Vector3(7, 0, -9), 0, true)
 	for p in [Vector3(-5.5, 0, -10.5), Vector3(5.8, 0, -9.0)]:
 		_place("village/barrel.gltf", 6.0, p, 0, true)
@@ -1070,11 +1074,13 @@ static func stall_items(inv: Dictionary) -> Array:
 	return ids.slice(0, STALL_SLOTS.size())
 
 ## "+120" floats up from a world point and fades.
-func pop_text(text: String, at: Vector3, color := UI.WHEAT) -> void:
+func pop_text(text: String, at: Vector3, color := UI.WHEAT, size := 64) -> void:
 	var l := Label3D.new()
 	l.text = text
-	l.font_size = 64
-	l.outline_size = 14
+	l.font_size = size
+	l.outline_size = size / 4
+	l.render_priority = 20      # in front of the flying produce
+	l.outline_render_priority = 19
 	l.modulate = color
 	l.outline_modulate = UI.INK
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1303,6 +1309,8 @@ func _process(dt: float) -> void:
 			var p := _plots[i].position
 			crop.rotation.z = sin(t * 1.6 + p.x * 0.3 + p.z * 0.2) * 0.05
 			crop.rotation.x = cos(t * 1.2 + p.x * 0.25) * 0.03
+			var left := Game.model.plot_remaining(i, Game.now())
+			if left > 0.0 and left < RIPEN_WARN: crop.rotation.z += sin(t * 28.0) * 0.12 * (1.0 - left / RIPEN_WARN)   # trembles: about to ripen
 	# nearest interactable in range
 	var best := {}
 	var best_d := INF
@@ -1317,6 +1325,12 @@ func _process(dt: float) -> void:
 		if d < it["radius"] and d < best_d:
 			best = it
 			best_d = d
+	if not best.is_empty():
+		_grace = REACH_GRACE
+		_grace_kind = interiors.kind
+	elif _grace > 0.0 and _grace_kind == interiors.kind and _current.has("act") and not _current.has("node"):
+		_grace -= dt
+		best = _current
 	var label := ""
 	if not best.is_empty():
 		label = best["label"].call() if best["label"] is Callable else best["label"]
@@ -1324,17 +1338,35 @@ func _process(dt: float) -> void:
 		_current = best
 		_current["_last"] = label
 		action_changed.emit(label, best.get("icon", ""))
+	if _pressed > 0.0:
+		_pressed -= dt
+		if _current.has("act"):
+			_pressed = 0.0
+			act()
 	_sweep()
 	# NPCs turn to face you when you're close
 	for id in _npcs:
 		var c: Node3D = _npcs[id]
 		if c.global_position.distance_to(pp) < 6.0:
 			var to := pp - c.global_position
-			c.rotation.y = lerp_angle(c.rotation.y, atan2(-to.x, -to.z), dt * 5.0)
+			c.rotation.y = lerp_angle(c.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-5.0 * dt))
+
+## Target grace: the action stays available this long after you step out of reach.
+const REACH_GRACE := 0.2
+const RIPEN_WARN := 3.0
+const PRESS_BUFFER := 0.1      # a press this long before you reach something still counts
+var _pressed := 0.0
+var _grace := 0.0
+var _grace_kind := ""
 
 func act() -> void:
-	if not _current.is_empty():
+	if _current.has("act"):
 		_current["act"].call()
+	else: _pressed = PRESS_BUFFER
+
+## Desktop: Space or E does what the green button does.
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.pressed and not e.echo and e.physical_keycode in [KEY_SPACE, KEY_E] and not player.frozen: act()
 
 ## While the action button is held, act on each new plot you walk onto (sweep planting/harvesting).
 var sweeping := false
@@ -1343,7 +1375,7 @@ var _last_swept := -1
 var _last_tended: Node = null
 
 func _sweep() -> void:
-	if not sweeping or _current.is_empty(): return
+	if not sweeping or not _current.has("act"): return
 	if _current.has("node"):   # walk through a pen holding the button: tend every animal you pass
 		if _current["node"] != _last_tended:
 			_last_tended = _current["node"]

@@ -6,6 +6,7 @@ var world: Node3D
 var player: CharacterBody3D
 var rig: Node3D
 var hud: CanvasLayer
+var minimap: Minimap
 var fade := ColorRect.new()
 var seed := ""                 # last seed chosen: tapping empty plots re-plants it
 
@@ -42,6 +43,9 @@ func _ready() -> void:
 		var ripe := sel.filter(func(i): return Game.model.s["plots"][i]["crop"] != "" and Game.model.plot_remaining(i, Game.now()) <= 0.0).size()
 		hud.show_selection(sel.size(), ripe))
 	hud.nav.connect(_on_nav)
+	_build_minimap()
+	hud.joystick.demo = not Game.model.tutorial_step().is_empty() and int(Game.model.s["parcels"]) == 0
+	world.day.hour_changed.connect(_on_hour)
 	Game.event.connect(_on_event)
 	Net.cloud_conflict.connect(func(server): Screens.cloud_conflict(self, server))
 	for a in OS.get_cmdline_user_args():   # dev: -- --at=x,z,yaw_degrees,dist puts player + camera there
@@ -90,6 +94,26 @@ func _ready() -> void:
 		Game.model.s["daily"] = {"last": GameModel.local_day(Game.now()), "streak": 1}
 		Game.model.skip_tutorial()
 		if str(Game.model.s["avatar"].get("model", "")) == "": Game.model.s["avatar"]["model"] = "Rogue_Hooded"
+	# the title greets real launches; tests and dev flags go straight in (-- --title forces it)
+	if "--title" in OS.get_cmdline_user_args() or DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().is_empty():
+		title = preload("res://scripts/ui/title.gd").new()
+		var layer := CanvasLayer.new()   # its own layer, so the HUD can stay hidden until play starts
+		layer.layer = 5
+		add_child(layer)
+		title.theme = hud.root.theme
+		layer.add_child(title)
+		hud.visible = false
+		title.started.connect(func():
+			title = null
+			hud.visible = true
+			_greet(clean))
+		title.tree_exited.connect(layer.queue_free)
+	else: _greet(clean)
+
+var title: Control = null
+
+## What meets you after the title: make a farmer, the daily gift, or what happened while you were away.
+func _greet(clean: bool) -> void:
 	if "--creator" in OS.get_cmdline_user_args(): Screens.character_creator(self)   # dev: screenshot the creator
 	elif str(Game.model.s["avatar"].get("model", "")) == "" and not "--demo" in OS.get_cmdline_user_args():
 		Screens.character_creator(self)
@@ -100,11 +124,35 @@ func _ready() -> void:
 		Screens.welcome_back(self, w)
 	Game.welcome = {}
 
+## The corner map, top right under the Barn / Shop / More buttons, with the "next" line below it.
+func _build_minimap() -> void:
+	var top: float = hud._safe_margins().x + 392.0
+	minimap = Minimap.new(world, rig)
+	minimap.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	minimap.offset_left = -Minimap.SIZE - 12.0
+	minimap.offset_right = -12.0
+	minimap.offset_top = top
+	minimap.offset_bottom = top + Minimap.SIZE
+	hud.root.add_child(minimap)
+	var l := minimap.label
+	l.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	l.offset_left = -Minimap.SIZE - 52.0
+	l.offset_right = -4.0
+	l.offset_top = top + Minimap.SIZE + 4.0
+	l.offset_bottom = top + Minimap.SIZE + 64.0
+	hud.root.add_child(l)
+
 func _process(_dt: float) -> void:
 	hud.clock.text = world.day.clock_text()
 	player.stick = hud.joystick.value
-	player.frozen = hud.sheet_open() or hud._popup_open
+	if hud.joystick.demo and Vector2(player.velocity.x, player.velocity.z).length() > 1.0:   # they've got it
+		hud.joystick.demo = false
+		hud.joystick.queue_redraw()
+	_watch_clock()
+	player.frozen = hud.sheet_open() or hud._popup_open or title != null
 	hud.joystick.visible = not player.frozen
+	minimap.visible = not player.frozen and world.interiors.kind == ""   # outdoors only
+	minimap.label.visible = minimap.visible
 	if hud.sel_bar: hud.sel_bar.visible = not player.frozen
 	Sfx.set_night(world.day.is_night())
 	if not hud.sheet_open() and world.interiors.kind == "" and rig.pitch > deg_to_rad(rig.PITCH_RANGE.y) + 0.01:
@@ -127,9 +175,11 @@ func _dress_player() -> void:
 func _on_event(name: String, d: Dictionary) -> void:
 	match name:
 		"harvest":
-			world.harvest_fx(d["index"], d["crop"])
-			rig.punch(0.22)
-			Sfx.buzz("medium")
+			var frame := Engine.get_process_frames()   # several in one frame (a selection): ripple across the field
+			_ripple = _ripple + 1 if frame == _ripple_frame else 0
+			_ripple_frame = frame
+			if _ripple == 0: _harvest_feedback(d)
+			else: get_tree().create_timer(_ripple * 0.07).timeout.connect(_harvest_feedback.bind(d))
 		"plot":
 			if Game.model.s["plots"][int(d.get("index", 0))]["crop"] != "":
 				world.dust(world.plot_pos(int(d.get("index", 0))))
@@ -137,6 +187,7 @@ func _on_event(name: String, d: Dictionary) -> void:
 		"sold", "served", "collect": Sfx.buzz("medium")
 		"building":
 			rig.punch(0.35)
+			rig.hit_stop(0.05)
 			Sfx.buzz("heavy")
 		"avatar", "reset": _dress_player()
 		"achievement":
@@ -149,11 +200,54 @@ func _on_event(name: String, d: Dictionary) -> void:
 		"helped": hud.toast(tr("%s watered one of your crops!") % d["name"])
 		"level_up":
 			rig.punch(0.5)
+			rig.hit_stop(0.08)
+			hud.edge_flash(Color("#FFD54A"))
 			Sfx.buzz("heavy")
 			player.do_action("Cheer", player.global_position + Vector3(0, 0, -1))
 			Screens.talk(self, Dialogue.for_level_up(d["level"], d["unlocks"]))
 
+var _ripple := 0
+var _ripple_frame := -1
+
+## One harvest's sound, burst and bump. In a chain the note climbs and the count pops up.
+func _harvest_feedback(d: Dictionary) -> void:
+	var n := int(d["chain"])
+	world.harvest_fx(d["index"], d["crop"])
+	Sfx.play("harvest", 0.03, Sfx.scale_pitch(n - 1))
+	rig.punch(0.12 if n > 1 else 0.22)   # a chain already shakes by adding up
+	Sfx.buzz("medium")
+	var at: Vector3 = world.plot_pos(d["index"]) + Vector3(0, 2.0, 0)
+	if int(d["bonus"]) > 0:
+		world.pop_text(tr("×%d\n+%d coins") % [n, d["bonus"]], at, Color("#FFD54A"), 120)
+		Sfx.play("coins")
+		rig.hit_stop(0.05)
+		hud.edge_flash(UI.WHEAT)
+	elif n >= 3: world.pop_text("×%d" % n, at, Color.WHITE, 104)
+
+## Fair warning before things change: the meal rush, and the trader packing up.
+func _on_hour(hour: int) -> void:
+	if not Game.model.tutorial_step().is_empty(): return
+	var soon := GameModel.rush_at(hour + 1.0)
+	if soon != "" and GameModel.rush_at(hour) == "":
+		hud.toast(tr("%s rush in a minute: get meals ready!") % tr(soon))
+	elif GameModel.rush_at(hour) != "" and GameModel.rush_at(hour - 1.0) == "":
+		Sfx.play("serve")
+		hud.toast(tr("%s rush! Guests are arriving faster.") % tr(GameModel.rush_at(hour)))
+
+var _trader_warned := 0.0
+
+func _watch_clock() -> void:
+	var now := Game.now()
+	var ended := Game.model.end_chain(now)
+	if ended.get("best", false) and int(ended["n"]) >= 6: hud.toast(tr("New best harvest chain: %d!") % ended["n"])
+	var o := Game.model.merchant_offer(now)
+	if not o.is_empty() and float(o["remaining"]) <= 60.0 and _trader_warned != float(Game.model.s["merchant"]["expires_at"]):
+		_trader_warned = float(Game.model.s["merchant"]["expires_at"])
+		Sfx.play("pop")
+		hud.toast(tr("The traveling trader leaves in a minute!"))
+
 func say_error(code: String) -> void:
+	hud.edge_flash(Color("#E2574C"), 0.45)
 	Sfx.play("error")
 	hud.toast(tr(Screens.ERRORS.get(code, code)))
 
@@ -208,7 +302,6 @@ func plot_action(i: int) -> void:
 		if err != "":
 			say_error(err)
 			return
-		Sfx.play("harvest")
 		player.do_action("PickUp", world.plot_pos(i))
 	else:
 		Screens.growing_plot(self, i)
@@ -294,7 +387,6 @@ func harvest_selected() -> void:
 				break
 			n += 1
 	if n > 0:
-		Sfx.play("harvest")
 		player.do_action("PickUp", world.plot_pos(world.selected[0]))
 	world.clear_selection()
 
@@ -371,7 +463,7 @@ func serve_at_table(t: int) -> void:
 			", ".join(g["order"].keys().map(func(k): return "%s ×%d" % [GameData.item_name(k), int(g["order"][k])]))])
 		return
 	var at: Vector3 = world.interiors.table_pos(g["char"])
-	var coins := m.order_value(g["order"])
+	var coins := m.guest_value(g)
 	var err := m.serve_guest(t)
 	if err != "":
 		say_error(err)
@@ -382,8 +474,11 @@ func serve_at_table(t: int) -> void:
 	var lines: Array = GameData.characters()[g["char"]]["lines"].get("served", [])
 	if not lines.is_empty(): hud.toast("“%s”" % Dialogue.text(lines[0]))
 
-func serve_inside(t: int) -> void:
-	serve_at_table(t)
+## `gid` because table numbers shift when a hurried guest leaves.
+func serve_inside(gid: String) -> void:
+	var guests: Array = Game.model.inn()["guests"]
+	for t in guests.size():
+		if guests[t]["char"] == gid: return serve_at_table(t)
 
 func show_inn() -> void:
 	hud.close_sheet()

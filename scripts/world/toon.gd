@@ -9,7 +9,7 @@ const RIM_TINT := 0.6
 
 ## Connect once: every mesh that enters the tree from then on is styled.
 static func watch(tree: SceneTree) -> void:
-	tree.node_added.connect(style_node)
+	if not tree.node_added.is_connected(style_node): tree.node_added.connect(style_node)
 
 static func style_node(n: Node) -> void:
 	if n is MeshInstance3D:

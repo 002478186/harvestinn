@@ -14,6 +14,7 @@ var _xp: ProgressBar
 var _targets := {}            # name -> Control (fly destinations)
 var _sheet: Control
 var _toast: Label
+var _toast_tw: Tween
 var _banner: PanelContainer
 var _popup_queue: Array[Callable] = []
 var _popup_open := false
@@ -45,7 +46,10 @@ func _ready() -> void:
 	root.add_child(clock)
 	_toast = UI.label("", 30, Color.WHITE)
 	_toast.add_theme_color_override("font_outline_color", UI.INK)
-	_toast.add_theme_constant_override("outline_size", 10)
+	_toast.add_theme_constant_override("outline_size", 6)
+	_toast.add_theme_stylebox_override("normal", UI.box(Color(UI.INK, 0.92), 24, 3, UI.WHEAT))   # reads over any HUD panel
+	_toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast.z_index = 50
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.position = Vector2(-330, safe.y + 150)
@@ -432,10 +436,34 @@ static func _short(n: int) -> String:
 
 func toast(text: String) -> void:
 	_toast.text = text
+	if _toast_tw: _toast_tw.kill()   # the newest message wins; two fades never fight
 	var tw := _toast.create_tween()
+	_toast_tw = tw
 	tw.tween_property(_toast, "modulate:a", 1.0, 0.15)
 	tw.tween_interval(1.6)
 	tw.tween_property(_toast, "modulate:a", 0.0, 0.4)
+
+var _edge: ColorRect
+
+## A short glow around the screen edges: gold for big wins, soft red for "can't do that".
+func edge_flash(color: Color, strength := 0.7) -> void:
+	if not Sfx.shake_on: return   # the same setting calms every strong effect
+	if _edge == null:
+		_edge = ColorRect.new()
+		_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sh := Shader.new()
+		sh.code = """shader_type canvas_item;
+void fragment() { COLOR.a *= smoothstep(0.32, 0.72, length(UV - 0.5)); }"""
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		_edge.material = sm
+		root.add_child(_edge)
+	_edge.color = Color(color, strength)
+	_edge.visible = true
+	var tw := _edge.create_tween()
+	tw.tween_property(_edge, "color:a", 0.0, 0.45).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(_edge.hide)
 
 ## Icon flies from a screen position to a HUD element, which then bounces.
 func fly(tex: Texture2D, from: Vector2, target: String) -> void:

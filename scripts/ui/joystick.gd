@@ -19,6 +19,7 @@ var _moved := false
 var _touches := {}            # index -> position
 var _pinch := 0.0
 var _twist := 0.0
+var demo := false             # new player: a ghost thumb shows how to walk, until they do
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)   # before entering the tree, or size stays 0
@@ -60,7 +61,9 @@ func _gui_input(e: InputEvent) -> void:
 			_twist = a
 		elif e.index == _finger:
 			if (e.position - _origin).length() > TAP_PX: _moved = true
-			var d: Vector2 = (e.position - _origin).limit_length(RADIUS)
+			var pull: Vector2 = e.position - _origin
+			if pull.length() > RADIUS: _origin = e.position - pull.limit_length(RADIUS)   # the base trails the thumb: reversing is instant
+			var d: Vector2 = e.position - _origin
 			_knob = _origin + d
 			value = d / RADIUS if _moved else Vector2.ZERO
 			queue_redraw()
@@ -74,7 +77,23 @@ func _angle() -> float:
 	var p := _touches.values()
 	return (p[1] - p[0]).angle() if p.size() >= 2 else 0.0
 
+func _process(_dt: float) -> void:
+	if demo: queue_redraw()
+
+## A see-through stick low on the screen, its knob sliding side to side.
+func _draw_demo() -> void:
+	var c := Vector2(size.x * 0.5, size.y * 0.84)
+	var k := c + Vector2(sin(Time.get_ticks_msec() / 1000.0 * 2.6) * RADIUS * 0.8, 0)
+	draw_circle(c, RADIUS, Color(1, 1, 1, 0.16))
+	draw_arc(c, RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.55), 4.0)
+	draw_circle(k, 44, Color(1, 1, 1, 0.65))
+	draw_arc(k, 44, 0, TAU, 32, UI.INK, 3.0)
+	var text := tr("Drag to walk") if DisplayServer.is_touchscreen_available() else tr("Drag or WASD to walk")
+	draw_string_outline(get_theme_default_font(), c + Vector2(-200, RADIUS + 46), text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, 8, UI.INK)
+	draw_string(get_theme_default_font(), c + Vector2(-200, RADIUS + 46), text, HORIZONTAL_ALIGNMENT_CENTER, 400, 28, Color.WHITE)
+
 func _draw() -> void:
+	if demo and _finger == -1: _draw_demo()
 	if _finger == -1 or not _moved: return   # no stick on screen until you use it
 	draw_circle(_origin, RADIUS, Color(1, 1, 1, 0.18))
 	draw_arc(_origin, RADIUS, 0, TAU, 48, Color(1, 1, 1, 0.5), 4.0)

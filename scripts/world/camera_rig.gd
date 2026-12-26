@@ -41,14 +41,18 @@ func _physics_process(dt: float) -> void:
 		want = global_position + (hit["position"] - global_position) * 0.9
 	cam.global_position = cam.global_position.lerp(want, 1.0 - exp(-14.0 * dt)) if cam.global_position.distance_to(want) < 6.0 else want
 	cam.look_at(global_position + look_offset, Vector3.UP)
-	if trauma > 0.0:
-		trauma = maxf(trauma - 1.6 * dt, 0.0)
-		_shake_t += dt * 32.0
-		var k := trauma * trauma
-		cam.global_position += cam.global_basis * Vector3(sin(_shake_t * 1.7), sin(_shake_t * 2.3), 0) * 0.25 * k
-		cam.rotate_object_local(Vector3.FORWARD, sin(_shake_t * 1.1) * 0.04 * k)
 	if target.has_method("do_action"):
 		target.cam_yaw = yaw
+
+## Shake runs on real time, so it carries on through a hit-stop. It only offsets the lens.
+func _process(dt: float) -> void:
+	if trauma <= 0.0: return
+	var real := dt / Engine.time_scale
+	trauma = maxf(trauma - 1.6 * real, 0.0)
+	_shake_t += real * 32.0
+	var k := trauma * trauma
+	cam.h_offset = sin(_shake_t * 1.7) * 0.28 * k
+	cam.v_offset = sin(_shake_t * 2.3) * 0.28 * k
 
 func top_view() -> void:
 	pitch = deg_to_rad(TOP_PITCH)
@@ -57,7 +61,23 @@ func top_view() -> void:
 	look_offset = Vector3.ZERO
 
 func punch(amount: float) -> void:
-	trauma = clampf(trauma + amount, 0.0, 1.0)
+	if Sfx.shake_on: trauma = clampf(trauma + amount, 0.0, 1.0)
+
+var _stop_id := 0
+
+## Hit-stop: the world freezes for a few frames so a big moment lands. Real time, so it always ends;
+## a newer freeze takes over from an older one.
+func hit_stop(seconds := 0.05) -> void:
+	if not Sfx.shake_on: return
+	_stop_id += 1
+	Engine.time_scale = 0.05
+	get_tree().create_timer(seconds, true, false, true).timeout.connect(_end_stop.bind(_stop_id))
+
+func _end_stop(id: int) -> void:
+	if id == _stop_id: Engine.time_scale = 1.0
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 ## Two-finger gestures come from the joystick (it owns the whole screen).
 func zoom(factor: float) -> void:

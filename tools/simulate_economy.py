@@ -140,10 +140,13 @@ class Sim:
 
     # --- systems
     def tick_inn(self, t):
-        iv = ECO["inn"]["guest_interval_seconds"]
+        def iv(at):                                              # meal rushes on the in-game clock
+            dn, inn = ECO["day_night"], ECO["inn"]
+            hour = (dn["start_hour"] + at / (dn["day_minutes"] * 60) * 24) % 24
+            return inn["rush"]["interval_seconds"] if any(a <= hour < b for a, b, _ in inn["rush"]["hours"]) else inn["guest_interval_seconds"]
         while self.next_guest <= t:
             if len(self.guests) >= self.tier()["tables"]:
-                self.next_guest = t + iv
+                self.next_guest = t + iv(t)
                 break
             if self.served == 0 and not self.guests:
                 order = {"carrot_stew": 1}
@@ -152,8 +155,17 @@ class Sim:
                 for _ in range(self.rng.randint(1, self.tier()["max_order_items"])):
                     m = self.rng.choice(self.meals())
                     order[m] = order.get(m, 0) + (self.rng.randint(1, 2) if self.tier()["index"] >= 2 else 1)
-            self.guests.append(dict(order, _at=self.next_guest))
-            self.next_guest += iv
+            sp, mult, leaves = ECO["inn"]["special_guests"], 1.0, float("inf")
+            if self.tier()["index"] >= sp["min_tier"]:
+                roll = self.rng.random()
+                if roll < sp["hurry"]["chance"]:
+                    if t - self.next_guest < STEP:
+                        mult, leaves = sp["hurry"]["pay_mult"], self.next_guest + sp["hurry"]["patience_seconds"]
+                elif roll < sp["hurry"]["chance"] + sp["feast"]["chance"]:
+                    mult = sp["feast"]["pay_mult"]
+                    order[next(iter(order))] += sp["feast"]["extra_meals"]
+            self.guests.append(dict(order, _at=self.next_guest, _mult=mult, _leaves=leaves))
+            self.next_guest += iv(self.next_guest)
 
     def slots(self, b):
         return BUILDINGS[b]["levels"][self.buildings[b]["level"]]["slots"]
@@ -196,24 +208,27 @@ class Sim:
 
     # --- the player's turn
     def act(self, t, until_next):
+        chain = 0
         for i, p in enumerate(self.plots):                      # harvest
             if p and p[1] <= t and self.room({p[0]: CROPS[p[0]]["yield"]}):
+                chain += 1
+                self.coins += dict(ECO["harvest_chain"]["milestones"]).get(chain, 0)
                 self.give({p[0]: CROPS[p[0]]["yield"]})
                 self.add_xp(CROPS[p[0]]["xp"], t)
                 self.plots[i] = None
         self.collect(t)
         self.tick_inn(t)
-        self.guests = [g for g in self.guests if t - g["_at"] < 4 * 3600]   # let go of stale orders
-        orders = [{k: v for k, v in g.items() if k != "_at"} for g in self.guests]
+        self.guests = [g for g in self.guests if t - g["_at"] < 4 * 3600 and g["_leaves"] > t]   # let go of stale orders
+        orders = [{k: v for k, v in g.items() if k[0] != "_"} for g in self.guests]
         for g, full in list(zip(orders, list(self.guests))):        # serve
             if self.has(g):
                 self.take(g)
-                self.coins += self.order_value(g)
+                self.coins += round(self.order_value(g) * full["_mult"])
                 self.add_xp(sum(RECIPES[m]["xp"] * q for m, q in g.items()), t)
                 self.rep += sum(g.values())
                 self.served += 1
                 self.guests.remove(full)
-        for g in [{k: v for k, v in g.items() if k != "_at"} for g in self.guests]:   # cook for waiting guests
+        for g in [{k: v for k, v in g.items() if k[0] != "_"} for g in self.guests]:   # cook for waiting guests
             for m, q in g.items():
                 have = self.inv.get(m, 0) + sum(1 for j in self.buildings["kitchen"]["q"] if j[0] == m)
                 for _ in range(q - have):
@@ -259,7 +274,7 @@ class Sim:
                 fit = [c for c in options if CROPS[c]["grow_seconds"] <= until_next and CROPS[c]["seed_cost"] <= self.coins]
                 if not fit:
                     continue
-                need = {m for g in self.guests for m in g if m != "_at"}
+                need = {m for g in self.guests for m in g if m[0] != "_"}
                 c = max(fit, key=lambda c: (any(c in RECIPES[m]["inputs"] for m in need), -self.inv.get(c, 0) - sum(1 for p in self.plots if p and p[0] == c), self.rng.random()))
                 self.coins -= CROPS[c]["seed_cost"]
                 self.plots[i] = (c, t + CROPS[c]["grow_seconds"])

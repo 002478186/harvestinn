@@ -127,6 +127,16 @@
       }
     ]
   },
+  "harvest_chain": {
+    "_doc": "Harvest again within window_seconds to grow the chain. Reaching each length in milestones ([length, coins]) pays once per chain. Kept small on purpose: even 1 coin per harvest raised a week's income by half (tools/simulate_economy.py). Letting fields ripen for one long chain is the gamble.",
+    "window_seconds": 4,
+    "milestones": [
+      [6, 2],
+      [12, 3],
+      [24, 5],
+      [48, 8]
+    ]
+  },
   "speedup": {
     "seconds_per_gem": 600,
     "min_gems": 1
@@ -147,7 +157,30 @@
   "inn": {
     "meal_markup": 1.25,
     "tip_per_reputation_tier": 0.05,
-    "guest_interval_seconds": 90,
+    "guest_interval_seconds": 120,
+    "rush": {
+      "_doc": "Meal rushes on the in-game clock (hours): guests arrive every interval_seconds, then it goes quiet again. Announced one in-game hour ahead. Averages out near one guest per 90 s over a day.",
+      "interval_seconds": 45,
+      "hours": [
+        [7, 9, "Breakfast"],
+        [12, 14, "Lunch"],
+        [18, 21, "Dinner"]
+      ]
+    },
+    "special_guests": {
+      "_doc": "From min_tier up, some guests differ. hurry: leaves after patience_seconds but pays pay_mult. feast: orders extra_meals more, pays pay_mult and waits forever. Hurried guests only appear while the game is running, so nobody is missed offline.",
+      "min_tier": 1,
+      "hurry": {
+        "chance": 0.2,
+        "pay_mult": 1.5,
+        "patience_seconds": 240
+      },
+      "feast": {
+        "chance": 0.15,
+        "pay_mult": 1.2,
+        "extra_meals": 1
+      }
+    },
     "reputation_tiers": [
       {
         "reputation": 0,

@@ -6,11 +6,12 @@ extends Node
 
 const SETTINGS := "user://settings.cfg"
 const UI_SOUNDS := ["click", "pop", "error"]
-const MUSIC_DB := -5.0       # music files sit ~-14 dB RMS: -5 keeps them under the action sounds
+const MUSIC_DB := -5.0       # both music files are normalised to -14 LUFS: -5 keeps them under the action sounds
 const DUCK_DB := -8.0
 var sfx_on := true
 var music_on := true
 var haptics_on := true
+var shake_on := true           # camera shake and impact freezes
 var _players: Array[AudioStreamPlayer] = []
 var _day := AudioStreamPlayer.new()
 var _night := AudioStreamPlayer.new()
@@ -25,6 +26,7 @@ func _ready() -> void:
 		sfx_on = cfg.get_value("audio", "sfx", true)
 		music_on = cfg.get_value("audio", "music", true)
 		haptics_on = cfg.get_value("audio", "haptics", true)
+		shake_on = cfg.get_value("audio", "shake", true)
 	for bus in ["Music", "Ambience", "SFX", "UI"]:
 		if AudioServer.get_bus_index(bus) == -1:
 			AudioServer.add_bus()
@@ -47,7 +49,8 @@ func _ready() -> void:
 	_ambience.volume_db = -16.0   # the wind bed: felt, not heard
 	play_music()
 
-## A looping copy of a WAV (seamless, no gap from restarting on `finished`).
+## A looping copy of a stream (seamless, no gap from restarting on `finished`).
+## WAV loops by sample range; the music is OGG/MP3 (real recordings), which loop by flag.
 func loop_stream(name: String) -> AudioStream:
 	var st := _stream(name)
 	if st is AudioStreamWAV:
@@ -55,6 +58,9 @@ func loop_stream(name: String) -> AudioStream:
 		st.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		st.loop_begin = 0
 		st.loop_end = int(st.get_length() * st.mix_rate)
+	elif st is AudioStreamOggVorbis or st is AudioStreamMP3:
+		st = st.duplicate()
+		st.loop = true
 	return st
 
 ## Night music fades in at dusk and the day tune fades out (and back at dawn), over 4 s.
@@ -78,14 +84,19 @@ func duck(on: bool) -> void:
 func _stream(name: String) -> AudioStream:
 	if not _cache.has(name):
 		_cache[name] = null
-		for ext in ["wav", "ogg"]:
+		for ext in ["wav", "ogg", "mp3"]:
 			var path := "res://assets/audio/%s.%s" % [name, ext]
 			if ResourceLoader.exists(path):
 				_cache[name] = load(path)
 				break
 	return _cache[name]
 
-func play(name: String, pitch_jitter := 0.08) -> void:
+## A rising scale for streaks: step 0 is the normal pitch, climbing an octave and a bit.
+static func scale_pitch(step: int) -> float:
+	const NOTES := [0, 2, 4, 7, 9, 12, 14]
+	return pow(2.0, NOTES[clampi(step, 0, NOTES.size() - 1)] / 12.0)
+
+func play(name: String, pitch_jitter := 0.08, pitch := 1.0) -> void:
 	if not sfx_on: return
 	var st := _stream(name)
 	if st == null: return
@@ -93,7 +104,7 @@ func play(name: String, pitch_jitter := 0.08) -> void:
 		if not p.playing:
 			p.stream = st
 			p.bus = "UI" if name in UI_SOUNDS else "SFX"
-			p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+			p.pitch_scale = pitch + randf_range(-pitch_jitter, pitch_jitter)
 			p.play()
 			return
 
@@ -107,6 +118,13 @@ func set_haptics(on: bool) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 	cfg.set_value("audio", "haptics", on)
+	cfg.save(SETTINGS)
+
+func set_shake(on: bool) -> void:
+	shake_on = on
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("audio", "shake", on)
 	cfg.save(SETTINGS)
 
 func play_music() -> void:

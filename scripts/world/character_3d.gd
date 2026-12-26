@@ -194,7 +194,7 @@ func _process(dt: float) -> void:
 		return
 	global_position += d.normalized() * minf(speed * dt, d.length())
 	global_position += _separation() * (SEP_PUSH * dt)   # steer around other people and the player
-	rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), minf(1.0, dt * 8.0))
+	rotation.y = lerp_angle(rotation.y, atan2(-d.x, -d.z), 1.0 - exp(-8.0 * dt))
 
 ## Seated eating: the right arm and head play Use_Item (looped) over Sit_Chair_Idle.
 func eat(seconds: float, done: Callable) -> void:

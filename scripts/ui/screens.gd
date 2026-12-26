@@ -114,9 +114,13 @@ static func journal(main, tab := "goal") -> void:
 				"A meal served to a guest is worth far more than its raw crops at the stall. Sell only your surplus.",
 				"Guests only order meals you can make: keep the ingredients for your best meal in stock.",
 				"Early on, more land and the windmill pay back fastest.",
+				"Harvest quickly, one plot after another, to build a chain: 6, 12, 24 and 48 in a row pay bonus coins.",
+				"Guests come faster at breakfast, lunch and dinner. Cook ahead in the quiet hours.",
+				"Guests in a hurry pay half as much again, but leave after four minutes. Feasting guests order more and pay extra.",
 				"Finish all three daily goals for bonus gems.",
 				"Happy animals (fed and petted) give extra goods."]:
 				body.add_child(UI.label("• " + tr_(tip), 24))
+			body.add_child(UI.label(tr_("Your best harvest chain: %d") % int(m.s["stats"].get("best_chain", 0)), 24, UI.RED, 600))
 
 ## Shown once when the tutorial ends: what the whole game is for.
 static func goal_intro(main) -> void:
@@ -242,6 +246,7 @@ static func settings(main) -> void:
 	var on_off := func(on: bool) -> String: return tr_("On") if on else tr_("Off")
 	body.add_child(UI.button(tr_("Sound effects · %s") % on_off.call(Sfx.sfx_on), func(): Sfx.set_audio(not Sfx.sfx_on, Sfx.music_on); settings(main), UI.MEADOW if Sfx.sfx_on else UI.WOOD_DARK))
 	body.add_child(UI.button(tr_("Vibration · %s") % on_off.call(Sfx.haptics_on), func(): Sfx.set_haptics(not Sfx.haptics_on); settings(main), UI.MEADOW if Sfx.haptics_on else UI.WOOD_DARK))
+	body.add_child(UI.button(tr_("Screen shake · %s") % on_off.call(Sfx.shake_on), func(): Sfx.set_shake(not Sfx.shake_on); settings(main), UI.MEADOW if Sfx.shake_on else UI.WOOD_DARK))
 	body.add_child(UI.button(tr_("Music · %s") % on_off.call(Sfx.music_on), func(): Sfx.set_audio(Sfx.sfx_on, not Sfx.music_on); settings(main), UI.MEADOW if Sfx.music_on else UI.WOOD_DARK))
 	account_section(main, body)
 	body.add_child(UI.button(tr_("How to play"), func(): journal(main), UI.MEADOW))

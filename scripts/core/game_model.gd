@@ -8,6 +8,8 @@ extends RefCounted
 signal event(name: String, data: Dictionary)
 
 var s: Dictionary
+var chain := 0                 # harvests in a row, each within the chain window (not saved)
+var chain_at := -INF           # when the last one happened
 
 func _init(state: Dictionary = {}) -> void:
 	s = state
@@ -163,8 +165,30 @@ func harvest(i: int, now: float) -> String:
 	s["plots"][i] = _empty_plot()
 	stat("harvests")
 	add_xp(int(c["xp"]))
-	event.emit("harvest", {"index": i, "crop": crop, "qty": int(c["yield"])})
+	chain = chain + 1 if chain_active(now) else 1
+	chain_at = now
+	var bonus := chain_bonus(chain)
+	if bonus > 0: add_coins(bonus)
+	event.emit("harvest", {"index": i, "crop": crop, "qty": int(c["yield"]), "chain": chain, "bonus": bonus})
 	return ""
+
+func chain_active(now: float) -> bool:
+	return chain > 0 and now - chain_at <= float(GameData.economy()["harvest_chain"]["window_seconds"])
+
+## Coins for reaching a chain of exactly `n` (0 unless it's a milestone).
+static func chain_bonus(n: int) -> int:
+	for ms in GameData.economy()["harvest_chain"]["milestones"]:
+		if n == int(ms[0]): return int(ms[1])
+	return 0
+
+## The chain has run out: records a new best. Returns {n, best} once per chain, else {}.
+func end_chain(now: float) -> Dictionary:
+	if chain == 0 or chain_active(now): return {}
+	var n := chain
+	chain = 0
+	var best: bool = n > int(s["stats"].get("best_chain", 0))
+	if best: s["stats"]["best_chain"] = n
+	return {"n": n, "best": best}
 
 # ------------------------------------------------------------ gems speed-up
 
@@ -517,19 +541,43 @@ func meals_available() -> Array[String]:
 		var rec: Dictionary = GameData.recipes()[r]
 		return is_unlocked(rec["unlock_level"]) and rec["inputs"].keys().all(func(i): return i in can))
 
+## The in-game hour (0..24) at `now`. Follows the device clock when day_minutes is 0.
+static func day_hour(now: float) -> float:
+	var c: Dictionary = GameData.economy()["day_night"]
+	var mins := float(c["day_minutes"])
+	if mins <= 0.0:
+		var t := Time.get_time_dict_from_system()
+		return t["hour"] + t["minute"] / 60.0
+	return fmod(float(c["start_hour"]) + now / (mins * 60.0) * 24.0, 24.0)
+
+## The meal rush at this in-game hour ("Lunch"), or "" when it's quiet.
+static func rush_at(hour: float) -> String:
+	for r in GameData.economy()["inn"]["rush"]["hours"]:
+		if hour >= float(r[0]) and hour < float(r[1]): return r[2]
+	return ""
+
+static func guest_interval(now: float) -> float:
+	var cfg: Dictionary = GameData.economy()["inn"]
+	return float(cfg["rush"]["interval_seconds"] if rush_at(day_hour(now)) != "" else cfg["guest_interval_seconds"])
+
 func tick_inn(now: float) -> void:
 	var d := inn()
-	var interval := float(GameData.economy()["inn"]["guest_interval_seconds"])
+	var late: Array = d["guests"].filter(func(g): return float(g.get("leaves_at", INF)) <= now)
+	for g in late:   # hurried guests who waited too long
+		d["guests"].erase(g)
+		d["next_guest"] = maxf(float(d["next_guest"]), now + 10.0)   # their table stays empty a moment
+		event.emit("guest", {"left": g["char"]})
 	if float(d["next_guest"]) == 0.0:
 		d["next_guest"] = now
 	while float(d["next_guest"]) <= now:
 		if d["guests"].size() >= int(rep_tier()["tables"]):
-			d["next_guest"] = now + interval
+			d["next_guest"] = now + guest_interval(now)
 			break
-		_spawn_guest(float(d["next_guest"]))
-		d["next_guest"] = float(d["next_guest"]) + interval
+		var at := float(d["next_guest"])
+		_spawn_guest(at, now - at < 10.0)
+		d["next_guest"] = at + guest_interval(at)
 
-func _spawn_guest(at: float) -> void:
+func _spawn_guest(at: float, live := true) -> void:
 	var d := inn()
 	var r := _rng()
 	var present: Array = d["guests"].map(func(g): return g["char"])
@@ -553,9 +601,21 @@ func _spawn_guest(at: float) -> void:
 		for k in kinds:
 			var meal: String = weighted[r.randi_range(0, weighted.size() - 1)]
 			order[meal] = int(order.get(meal, 0)) + (r.randi_range(1, 2) if int(rep_tier()["index"]) >= 2 else 1)
+	var g := {"char": who, "order": order, "arrived": at}
+	var sp: Dictionary = GameData.economy()["inn"]["special_guests"]
+	if int(rep_tier()["index"]) >= int(sp["min_tier"]):
+		var roll := r.randf()
+		if roll < float(sp["hurry"]["chance"]):
+			if live:
+				g["kind"] = "hurry"
+				g["leaves_at"] = at + float(sp["hurry"]["patience_seconds"])
+		elif roll < float(sp["hurry"]["chance"]) + float(sp["feast"]["chance"]):
+			g["kind"] = "feast"
+			var dish: String = order.keys()[0]
+			order[dish] = int(order[dish]) + int(sp["feast"]["extra_meals"])
 	_save_rng(r)
-	d["guests"].append({"char": who, "order": order, "arrived": at})
-	event.emit("guest", {"char": who})
+	d["guests"].append(g)
+	event.emit("guest", {"char": who, "kind": g.get("kind", "")})
 
 ## Coins a guest pays for their order: meal value × markup × (1 + tip from reputation tier).
 func order_value(order: Dictionary) -> int:
@@ -565,12 +625,17 @@ func order_value(order: Dictionary) -> int:
 	var tip := float(inn_cfg["tip_per_reputation_tier"]) * int(rep_tier()["index"])
 	return int(round(base * float(inn_cfg["meal_markup"]) * (1.0 + tip)))
 
+## What this guest pays: hurried and feasting guests pay extra.
+func guest_value(g: Dictionary) -> int:
+	var sp: Dictionary = GameData.economy()["inn"]["special_guests"]
+	return int(round(order_value(g["order"]) * float(sp.get(g.get("kind", ""), {}).get("pay_mult", 1.0))))
+
 func serve_guest(i: int) -> String:
 	var d := inn()
 	if i < 0 or i >= d["guests"].size(): return "unknown"
 	var g: Dictionary = d["guests"][i]
 	if not remove_items(g["order"]): return "missing_items"
-	var coins := order_value(g["order"])
+	var coins := guest_value(g)
 	var qty := 0
 	var xp := 0
 	for meal in g["order"]:

@@ -31,11 +31,7 @@ func _cfg() -> Dictionary:
 
 func current_hour() -> float:
 	if forced >= 0.0: return forced
-	var mins := float(_cfg()["day_minutes"])
-	if mins <= 0.0:
-		var t := Time.get_time_dict_from_system()
-		return t["hour"] + t["minute"] / 60.0
-	return fmod(float(_cfg()["start_hour"]) + Game.now() / (mins * 60.0) * 24.0, 24.0)
+	return GameModel.day_hour(Game.now())
 
 func is_night() -> bool:
 	return hour >= float(_cfg()["lamps_on"]) or hour < float(_cfg()["lamps_off"])

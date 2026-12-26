@@ -4,8 +4,8 @@
   python3 tools/gen_audio.py
 
 SFX are short plucks/chirps/noise bursts, one distinct sound per action.
-music_day: plucked-guitar pentatonic loop with pad, bass, arpeggio and a soft shaker.
-music_night: slow music-box bells over a pad. Both loop seamlessly and crossfade in game.
+Music is NOT generated here: music_day.mp3 / music_night.ogg are real CC0 recordings
+(see CREDITS.md). This script never writes them.
 Ambience loops (wind, birds, water, chatter, crickets) play positionally in the world.
 Standard library only (math, wave, struct, random).
 """
@@ -20,13 +20,7 @@ OUT = ROOT / "assets" / "audio"
 SR = 22050
 
 
-LOOPS = {"music_day", "music_night", "ambience", "birds", "water", "chatter", "crickets"}
-
-
-# The two music tracks are matched to one loudness (RMS) so the dusk/dawn crossfade
-# never jumps in volume; measured day/night land within ~0.4 LUFS of each other.
-MUSIC = {"music_day", "music_night"}
-MUSIC_TARGET_RMS = 0.16
+LOOPS = {"ambience", "birds", "water", "chatter", "crickets"}
 
 
 def write(name, samples, gain=0.8):
@@ -40,10 +34,6 @@ def write(name, samples, gain=0.8):
     gain = 0.9 if name not in LOOPS else 0.85   # every file near full scale; the mixer sets the balance
     k = gain / peak
     out = [max(-1.0, min(1.0, s * k)) for s in samples]
-    if name in MUSIC:   # loudness-match the two tunes by RMS, then soft-limit peaks back under 0 dBFS
-        rms = (sum(v * v for v in out) / max(1, len(out))) ** 0.5
-        g = MUSIC_TARGET_RMS / max(1e-9, rms)
-        out = [math.tanh(1.5 * g * v) / math.tanh(1.5) for v in out]
     OUT.mkdir(parents=True, exist_ok=True)
     with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
         w.setnchannels(1)
@@ -108,17 +98,6 @@ def pluck(freq, dur, decay=0.994, bright=0.5, seed=0):
     return out
 
 
-def bell(freq, dur, d=1.2):
-    """Music-box bell: sine plus inharmonic partials that die faster."""
-    out = []
-    for i in range(int(SR * dur)):
-        t = i / SR
-        v = math.sin(2 * math.pi * freq * t) * math.exp(-t / d)
-        v += 0.4 * math.sin(2 * math.pi * freq * 2.76 * t) * math.exp(-t / (d * 0.3))
-        v += 0.2 * math.sin(2 * math.pi * freq * 5.4 * t) * math.exp(-t / (d * 0.12))
-        out.append(v * min(1.0, t / 0.003))
-    return out
-
 
 def formant(samples, f, q=0.9):
     """Two-pole resonator: gives noise/saw a vowel-ish colour (chatter, moo)."""
@@ -162,67 +141,6 @@ def sfx():
     write("baa", formant(baa, 1100, 0.95), 0.4)
     bleat = tone(560, 0.45, a=0.02, d=0.25, wave_="square", vib=0.12)
     write("bleat", formant(bleat, 1400, 0.95), 0.4)
-
-
-def _track(bars, bpm, total_fn):
-    beat = 60 / bpm
-    total = int(SR * beat * 4 * bars)
-    out = [0.0] * total
-    def add(samples, at, vol):
-        st = int(at * SR)
-        for i, v in enumerate(samples):
-            out[(st + i) % total] += v * vol      # wrap the tail: seamless loop
-    total_fn(add, beat)
-    return out
-
-
-def music_day():
-    """16 bars at 84 BPM, C major pentatonic: plucked guitar melody, arpeggio, pad, bass, shaker."""
-    r = random.Random(42)
-    scale = [60, 62, 64, 67, 69, 72, 74, 76]
-    chords = [(48, 55, 64), (45, 52, 60), (41, 48, 57), (43, 50, 59)]   # C Am F G
-    def body(add, beat):
-        for bar in range(16):
-            root = chords[bar % 4]
-            t0 = bar * 4 * beat
-            for n in root:
-                add(tone(note(n), beat * 4.2, a=0.4, d=2.5, vib=0.004), t0, 0.07)
-            add(pluck(note(root[0] - 12), beat * 2, 0.996, 0.3, bar), t0, 0.30)
-            add(pluck(note(root[0] - 5), beat * 2, 0.996, 0.3, bar + 50), t0 + 2 * beat, 0.22)
-            if bar >= 4:   # arpeggio enters after the intro
-                for k in range(8):
-                    add(pluck(note(root[k % 3] + 12), beat, 0.993, 0.5, bar * 8 + k), t0 + k * beat / 2, 0.07)
-            pos = 0.0
-            while pos < 4:
-                if r.random() < 0.6:
-                    n = r.choice(scale) + (12 if r.random() < 0.15 else 0)
-                    add(pluck(note(n), 0.9, 0.995, 0.5, r.randint(0, 999)), t0 + pos * beat, 0.22)
-                pos += r.choice([0.5, 0.5, 1.0])
-            for k in range(8):   # soft shaker on the off-beats, kick on 1 and 3
-                if k % 2: add(noise(0.05, 0.015, 0.9, bar * 8 + k), t0 + k * beat / 2, 0.05)
-            for k in (0, 2):
-                add(tone(70, 0.25, a=0.002, d=0.08, glide=-0.6), t0 + k * beat, 0.25)
-    write("music_day", _track(16, 84, body), 0.55)
-
-
-def music_night():
-    """12 bars at 66 BPM: music-box bells over a slow pad in A minor pentatonic. No drums."""
-    r = random.Random(7)
-    scale = [69, 72, 74, 76, 79, 81, 84]
-    chords = [(45, 52, 60), (41, 48, 57), (43, 50, 59), (40, 47, 55)]   # Am F G Em
-    def body(add, beat):
-        for bar in range(12):
-            root = chords[bar % 4]
-            t0 = bar * 4 * beat
-            for n in root:
-                add(tone(note(n), beat * 4.4, a=1.2, d=3.0, vib=0.003), t0, 0.08)
-            add(tone(note(root[0] - 12), beat * 3.5, a=0.3, d=1.5), t0, 0.12)
-            pos = 0.0
-            while pos < 4:
-                if r.random() < 0.45:
-                    add(bell(note(r.choice(scale)), 2.0), t0 + pos * beat, 0.16)
-                pos += r.choice([1.0, 1.0, 1.5, 0.5])
-    write("music_night", _track(12, 66, body), 0.5)
 
 
 def _loop(dur, fill):
@@ -289,7 +207,5 @@ def ambience():
 
 if __name__ == "__main__":
     sfx()
-    music_day()
-    music_night()
     ambience()
     print("audio written:", sorted(p.name for p in OUT.glob("*.wav")))

@@ -211,10 +211,12 @@ func _inn() -> void:
 			var x := (k - (n - 1) / 2.0) * 0.95
 			_icon(g["order"].keys()[k], at + Vector3(x, 2.75, 1.0), 0.0075)
 			_sign("×%d" % int(g["order"].values()[k]), at + Vector3(x + 0.3, 2.35, 1.0), 34)
-		var ti: int = gi
+		var kind: String = g.get("kind", "")
+		if kind == "hurry": _sign(tr("In a hurry! %s") % UI.fmt_time(maxf(0.0, float(g["leaves_at"]) - now)), at + Vector3(0, 3.4, 1.0), 34, Color("#FF7A5C"))
+		elif kind == "feast": _sign(tr("Feast!"), at + Vector3(0, 3.4, 1.0), 34, Color("#FFD54A"))
 		var first: String = GameData.characters()[gid]["name"].split(" ")[0]
-		_add(func(): return (tr("Serve %s · %d coins") % [first, m.order_value(g["order"])]) if m.has_items(g["order"]) else tr("%s is waiting for %s") % [first, line],
-			ORIGIN + at + Vector3(0, 0, 1.9), 1.6, func(): w.main.serve_inside(ti), "inn")
+		_add(func(): return (tr("Serve %s · %d coins") % [first, m.guest_value(g)]) if m.has_items(g["order"]) else tr("%s is waiting for %s") % [first, line],
+			ORIGIN + at + Vector3(0, 0, 1.9), 1.6, func(): w.main.serve_inside(gid), "inn")
 	# guest rooms along the left wall
 	var cfgs: Array = GameData.economy()["inn"]["guest_rooms"]
 	var rooms: Array = m.inn()["rooms"]
@@ -331,8 +333,10 @@ func _sync_guests(guests: Array) -> void:
 	for g in guests: want[g["char"]] = _seats.get(g["char"], 0)
 	for gid in _guests.keys():
 		if not gid in want and not _guests[gid].has_meta("leaving"):
-			_guests[gid].queue_free()
+			var gone: Character3D = _guests[gid]   # gave up waiting: stands up and walks out
 			_guests.erase(gid)
+			gone.set_meta("leaving", true)
+			_walk_out(gone)
 	for gid in want:
 		if _guests.has(gid): continue
 		var who := Character3D.make_look(Character3D.random_look(gid.hash()))
@@ -370,9 +374,11 @@ func _eat(who: Character3D) -> void:
 		_pay(who.global_position + Vector3(0, 1.9, 0), int(who.get_meta("served")))
 		who.play("Sit_Chair_StandUp", 0.15)
 		who.get_tree().create_timer(1.1).timeout.connect(func():
-			if not is_instance_valid(who): return
-			var s := who.global_position
-			who.walk([s + Vector3(0, 0, 0.9), Vector3(ORIGIN.x + 0.35, 0, s.z + 0.9), ORIGIN + Vector3(0.35, 0, _size().y / 2.0 - 0.5), _door() + Vector3(0, 0, 3)], who.queue_free)))
+			if is_instance_valid(who): _walk_out(who)))
+
+func _walk_out(who: Character3D) -> void:
+	var s := who.global_position
+	who.walk([s + Vector3(0, 0, 0.9), Vector3(ORIGIN.x + 0.35, 0, s.z + 0.9), ORIGIN + Vector3(0.35, 0, _size().y / 2.0 - 0.5), _door() + Vector3(0, 0, 3)], who.queue_free)
 
 ## "+N" coin label that floats up, coins jingle and fly to the HUD counter.
 func _pay(at: Vector3, coins: int) -> void:
