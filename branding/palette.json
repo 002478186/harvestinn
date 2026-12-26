@@ -13,5 +13,10 @@
   "sky_light": "#DDF3FB",
   "sun": "#FFD86B",
   "window": "#FFE79A",
-  "ink": "#4A2F1F"
+  "ink": "#4A2F1F",
+  "dusk_top": "#F2874B",
+  "dusk": "#FFC765",
+  "dusk_low": "#FFE9A8",
+  "field": "#5C9A3E",
+  "field_dark": "#3F7A34"
 }

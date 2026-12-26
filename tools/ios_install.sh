@@ -19,15 +19,18 @@ sed -i '' -e "s/^application\/app_store_team_id=.*/application\/app_store_team_i
           -e "s/^application\/bundle_identifier=.*/application\/bundle_identifier=\"$BUNDLE\"/" export_presets.cfg
 
 rm -rf "$OUT" && mkdir -p "$OUT"
+touch build/.gdignore      # keep Godot from importing the build output
 godot --headless --path . --export-debug "iOS" "$OUT/HarvestInn.xcodeproj"
 
 DEVICE=$(xcrun devicectl list devices 2>/dev/null | awk '(/connected/ || /available/) && !/unavailable/ && /physical/ {for(i=1;i<=NF;i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{16}$/) print $i}' | head -1)
-[ -n "$DEVICE" ] || { echo "No connected iPhone found (plug it in, unlock it, trust this Mac)."; exit 1; }
+DEST="id=$DEVICE"
+[ -n "$DEVICE" ] || { echo "No connected iPhone found: building anyway, so only the install step is left."; DEST="generic/platform=iOS"; }
 
 xcodebuild -project "$OUT/HarvestInn.xcodeproj" -scheme HarvestInn -configuration Debug \
-  -destination "id=$DEVICE" -derivedDataPath "$OUT/derived" -allowProvisioningUpdates \
+  -destination "$DEST" -derivedDataPath "$OUT/derived" -allowProvisioningUpdates \
   DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE" CODE_SIGN_STYLE=Automatic build | tail -5
 
 APP=$(find "$OUT/derived/Build/Products" -name "*.app" -maxdepth 2 | head -1)
+[ -n "$DEVICE" ] || { echo "Built: $APP. Plug in and unlock the iPhone (trust this Mac), then run: xcrun devicectl device install app --device <UDID> \"$APP\""; exit 1; }
 xcrun devicectl device install app --device "$DEVICE" "$APP"
 echo "Installed. If iOS says 'Untrusted Developer': Settings → General → VPN & Device Management → trust your Apple ID."

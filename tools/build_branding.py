@@ -2,8 +2,8 @@
 """Build every HarvestInn branding asset from vector sources.
 
 Writes SVGs to branding/ and rasterizes them with `rsvg-convert` (librsvg):
-  branding/concepts/concept_{a,b,c}.svg      three logo concepts
-  branding/logo.svg                          master logo (chosen concept A, refined)
+  branding/concepts/concept_{a,b,c}.svg      the first three concepts (history, not rebuilt)
+  branding/logo.svg                          master logo: the inn at golden hour
   branding/wordmark.svg                      logo + "HarvestInn" lettering
   branding/ios/AppIcon.appiconset/*          all iOS sizes + Contents.json (opaque)
   branding/android/adaptive/*                adaptive foreground/background 432px
@@ -27,6 +27,7 @@ PALETTE = {
     "wheat": "#F2B84B", "meadow": "#6BAA4B", "leaf": "#3E7C3A", "hill": "#7CC35A",
     "cream": "#FBF0D6", "wood": "#E9B872", "wood_dark": "#8A5A3B", "sky": "#8FD3F4",
     "sky_light": "#DDF3FB", "sun": "#FFD86B", "window": "#FFE79A", "ink": "#4A2F1F",
+    "dusk_top": "#F2874B", "dusk": "#FFC765", "dusk_low": "#FFE9A8", "field": "#5C9A3E", "field_dark": "#3F7A34",
 }
 P = PALETTE
 def out(w=12):
@@ -35,82 +36,83 @@ OUT = out()
 
 # ---------------------------------------------------------------- shared parts
 def sky_bg(w=1024, h=1024):
+    """Golden hour, like the game's low sun."""
     return f'''<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="{P["sky"]}"/><stop offset="1" stop-color="{P["sky_light"]}"/></linearGradient></defs>
+  <stop offset="0" stop-color="{P["dusk_top"]}"/><stop offset="0.45" stop-color="{P["dusk"]}"/><stop offset="0.8" stop-color="{P["dusk_low"]}"/></linearGradient></defs>
 <rect width="{w}" height="{h}" fill="url(#sky)"/>'''
 
+def sun(cx, cy, r):
+    """A big low sun with broad soft rays."""
+    import math
+    rays = ""
+    for i in range(14):
+        a, d, far = i * math.tau / 14 + 0.11, 0.105, r * 8
+        rays += f'<path d="M{cx} {cy} L{cx + far*math.cos(a-d):.0f} {cy + far*math.sin(a-d):.0f} L{cx + far*math.cos(a+d):.0f} {cy + far*math.sin(a+d):.0f} Z"/>'
+    return f'''<g fill="#FFF3C4" opacity="0.30">{rays}</g>
+<circle cx="{cx}" cy="{cy}" r="{r*1.16:.0f}" fill="#FFF3C4" opacity="0.45"/><circle cx="{cx}" cy="{cy}" r="{r}" fill="#FFF1B8"/>'''
+
 def hills():
-    return f'''<circle cx="800" cy="230" r="92" fill="{P["sun"]}"/>
-<path d="M0 760 Q512 610 1024 760 L1024 1024 L0 1024 Z" fill="{P["hill"]}"/>
-<path d="M0 880 Q300 800 600 868 T1024 850 V1024 H0 Z" fill="{P["meadow"]}"/>'''
+    """Sun, then a meadow with ploughed rows running to the door."""
+    return sun(512, 470, 330) + f'''
+<path d="M0 742 Q512 640 1024 742 V1024 H0 Z" fill="{P["hill"]}"/>
+<path d="M0 850 Q512 742 1024 850 V1024 H0 Z" fill="{P["field"]}"/>
+<path d="M0 960 Q190 860 380 812 L330 826 Q120 890 0 1024 Z M1024 960 Q834 860 644 812 L694 826 Q904 890 1024 1024 Z" fill="{P["field_dark"]}" opacity="0.55"/>
+<path d="M452 800 H572 Q610 900 700 1024 H324 Q414 900 452 800 Z" fill="#F0CB8A"/>
+<path d="M476 800 H548 Q566 880 600 960 Q512 1000 424 960 Q458 880 476 800 Z" fill="#FFF0BE" opacity="0.7"/>'''
 
 def inn(scale=1.0, tx=0, ty=0):
-    """The chosen mark: a small wooden inn under a gambrel barn roof, a sprout on top."""
+    """The mark: a small wooden inn under a gambrel barn roof, lit from inside, a sprout on top.
+    Few, fat shapes so it still reads at 40 px."""
+    o = out(18)
     return f'''<g transform="translate({tx} {ty}) scale({scale})">
-  <ellipse cx="512" cy="790" rx="270" ry="34" fill="#000" opacity="0.12"/>
-  <!-- body -->
-  <rect x="318" y="468" width="388" height="310" rx="14" fill="{P["wood"]}" {OUT}/>
-  <path d="M330 540 H694 M330 610 H694 M330 680 H694 M330 748 H694" stroke="#C98F4E" stroke-width="8"/>
+  <ellipse cx="512" cy="792" rx="262" ry="26" fill="#2A1A10" opacity="0.22"/>
+  <!-- body, shaded on the right -->
+  <rect x="318" y="468" width="388" height="318" rx="18" fill="{P["wood"]}"/>
+  <path d="M612 480 H706 V768 Q706 786 688 786 H612 Z" fill="#C98F4E" opacity="0.55"/>
+  <path d="M330 498 H694 V526 H330 Z" fill="{P["wood_dark"]}" opacity="0.45"/>
+  <rect x="318" y="468" width="388" height="318" rx="18" fill="none" {o}/>
   <!-- gambrel roof -->
-  <path d="M262 500 L330 366 L512 288 L694 366 L762 500 Z" fill="{P["barn_red"]}" {OUT}/>
-  <path d="M312 478 L360 382 L512 318 L664 382 L712 478" fill="none" stroke="{P["barn_red_light"]}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M250 502 L326 362 L512 280 L698 362 L774 502 Z" fill="{P["barn_red"]}"/>
+  <path d="M512 280 L698 362 L774 502 H600 Z" fill="{P["barn_red_dark"]}" opacity="0.42"/>
+  <path d="M290 478 L350 374 L506 304" fill="none" stroke="#F09A78" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M250 502 L326 362 L512 280 L698 362 L774 502 Z" fill="none" {o}/>
   <!-- attic window -->
-  <circle cx="512" cy="410" r="44" fill="{P["window"]}" {OUT}/>
-  <path d="M512 370 V450 M472 410 H552" stroke="{P["ink"]}" stroke-width="8"/>
+  <circle cx="512" cy="412" r="48" fill="{P["window"]}" {out(16)}/>
+  <path d="M512 370 V454 M470 412 H554" stroke="{P["ink"]}" stroke-width="11"/>
   <!-- windows -->
-  <rect x="354" y="560" width="82" height="82" rx="10" fill="{P["window"]}" {OUT}/>
-  <rect x="588" y="560" width="82" height="82" rx="10" fill="{P["window"]}" {OUT}/>
-  <path d="M395 564 V638 M358 601 H432 M629 564 V638 M592 601 H666" stroke="{P["ink"]}" stroke-width="7"/>
-  <!-- door -->
-  <path d="M458 778 V666 Q458 618 512 618 Q566 618 566 666 V778 Z" fill="{P["wood_dark"]}" {OUT}/>
-  <circle cx="548" cy="712" r="8" fill="{P["wheat"]}"/>
+  <g fill="{P["window"]}" {out(16)}><rect x="354" y="566" width="80" height="92" rx="14"/><rect x="590" y="566" width="80" height="92" rx="14"/></g>
+  <path d="M394 570 V654 M358 612 H430 M630 570 V654 M594 612 H666" stroke="{P["ink"]}" stroke-width="10"/>
+  <!-- open door, lamplight inside -->
+  <path d="M456 786 V672 Q456 612 512 612 Q568 612 568 672 V786 Z" fill="#FFD25E" {out(16)}/>
+  <path d="M480 780 V684 Q480 642 512 642 Q544 642 544 684 V780 Z" fill="#FFF6D2"/>
   <!-- sprout -->
-  <path d="M512 292 C512 262 512 240 512 214" fill="none" {out(14)}/>
-  <path d="M512 236 C470 236 438 212 430 172 C474 168 506 192 512 236 Z" fill="{P["meadow"]}" {OUT}/>
-  <path d="M512 222 C548 216 580 186 588 146 C546 146 514 176 512 222 Z" fill="{P["meadow"]}" {OUT}/>
+  <path d="M512 280 V206" fill="none" {out(20)}/>
+  <path d="M512 236 C456 240 416 208 408 154 C466 148 508 180 512 236 Z" fill="#7CC35A" {out(16)}/>
+  <path d="M512 218 C560 214 604 176 612 120 C556 120 514 160 512 218 Z" fill="{P["meadow"]}" {out(16)}/>
 </g>'''
 
 def svg(body, w=1024, h=1024, extra_defs=""):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">{extra_defs}{body}</svg>\n'
 
-def wheat(x, y, h, lean=0):
-    """One wheat stalk with grain kernels; lean tilts the head (degrees)."""
+def wheat(x, y, h, lean=0, k=1.0):
+    """One plump wheat stalk; lean tilts the head (degrees), k scales the grains."""
     kern = "".join(
-        f'<ellipse cx="{side*15}" cy="{-h + 30 + i*26}" rx="13" ry="22" transform="rotate({side*28} {side*15} {-h + 30 + i*26})" fill="{P["wheat"]}" {out(7)}/>'
-        for i in range(4) for side in (-1, 1))
+        f'<ellipse cx="{side*19*k}" cy="{-h + (34 + i*36)*k}" rx="{16*k}" ry="{27*k}" transform="rotate({side*30} {side*19*k} {-h + (34 + i*36)*k})" fill="{P["wheat"] if side < 0 else "#E09A2E"}" {out(10)}/>'
+        for i in range(3) for side in (-1, 1))
     return f'''<g transform="translate({x} {y}) rotate({lean})">
-  <path d="M0 0 V{-h+10}" {out(10)}/>
-  <ellipse cx="0" cy="{-h + 6}" rx="12" ry="24" fill="{P["wheat"]}" {out(7)}/>{kern}</g>'''
+  <path d="M0 0 V{-h+10}" {out(14)}/>
+  <ellipse cx="0" cy="{-h + 2}" rx="{15*k}" ry="{30*k}" fill="{P["wheat"]}" {out(10)}/>{kern}</g>'''
 
 
 def refined_mark():
-    """Concept A refined: flanking wheat, warmer glow; same silhouette for small sizes."""
-    glow = f'<circle cx="512" cy="560" r="300" fill="{P["sun"]}" opacity="0.18"/>'
-    return wheat(250, 800, 250, -10) + wheat(200, 820, 200, -18) + inn() + wheat(774, 800, 250, 10) + wheat(824, 820, 200, 18)
+    """App icon: the inn fills the tile, framed by wheat in the foreground."""
+    return inn(scale=1.2, tx=-102, ty=-72) + wheat(207, 1062, 433, -12, 1.45) + wheat(74, 1040, 300, -16, 1.35) + wheat(817, 1062, 433, 12, 1.45) + wheat(950, 1040, 300, 16, 1.35)
 
-
-# ---------------------------------------------------------------- concepts
-CONCEPT_A = svg(sky_bg() + hills() + inn())
-
-CONCEPT_B = svg(f'''<rect width="1024" height="1024" fill="{P["cream"]}"/>
-<rect x="250" y="150" width="40" height="760" rx="12" fill="{P["wood_dark"]}" {OUT}/>
-<path d="M270 230 H760" {out(20)}/>
-<path d="M380 230 V330 M680 230 V330" {out(10)}/>
-<rect x="320" y="320" width="420" height="380" rx="40" fill="{P["wood"]}" {OUT}/>
-<path d="M530 600 L470 420 Q530 380 590 420 Z" fill="#F08A2C" {OUT}/>
-<path d="M530 410 C500 370 500 340 520 320 M530 410 C560 370 580 350 600 340" fill="none" stroke="{P["leaf"]}" stroke-width="18" stroke-linecap="round"/>''')
-
-CONCEPT_C = svg(f'''<rect width="1024" height="1024" fill="{P["barn_red"]}"/>
-<path d="M440 330 C410 290 470 260 440 210 M520 330 C490 290 550 260 520 210 M600 330 C570 290 630 260 600 210" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" opacity="0.8"/>
-<path d="M232 430 H792 Q792 760 512 760 Q232 760 232 430 Z" fill="{P["cream"]}" {OUT}/>
-<path d="M232 430 H792" {out(20)}/>
-<path d="M300 470 Q512 520 724 470" fill="none" stroke="{P["wheat"]}" stroke-width="40" stroke-linecap="round"/>
-<path d="M700 400 L820 220 M720 410 L850 260 M740 420 L870 300" stroke="{P["wheat"]}" stroke-width="20" stroke-linecap="round"/>''')
 
 # ---------------------------------------------------------------- final assets
 LOGO = svg(sky_bg() + hills() + refined_mark())                         # opaque app icon master
 FG = svg(inn(scale=0.62, tx=195, ty=210), 1024, 1024)            # adaptive foreground (66% safe zone)
-BG = svg(sky_bg() + hills())                                     # adaptive background
+BG = svg(sky_bg() + f'<g transform="translate(-230 -460) scale(1.45)">{hills()}</g>')   # path meets the smaller inn's door
 
 # ---------------------------------------------------------------- lettering as paths
 _FONTS = {}
@@ -179,7 +181,7 @@ def splash(w, h):
 
 
 FEATURE_BODY = lambda: f'''{sky_bg(1024, 500)}
-<circle cx="900" cy="90" r="60" fill="{P["sun"]}"/>
+{sun(215, 235, 165)}
 <path d="M0 400 Q512 330 1024 400 V500 H0 Z" fill="{P["hill"]}"/>
 <path d="M0 450 Q300 420 600 446 T1024 440 V500 H0 Z" fill="{P["meadow"]}"/>
 {inn(scale=0.40, tx=10, ty=50)}
@@ -209,7 +211,7 @@ def raster(src: pathlib.Path, dst: pathlib.Path, w: int, h=None, opaque=False):
     dst.parent.mkdir(parents=True, exist_ok=True)
     cmd = ["rsvg-convert", "-w", str(w), "-h", str(h or w), str(src), "-o", str(dst)]
     if opaque:
-        cmd[1:1] = ["-b", P["sky_light"]]
+        cmd[1:1] = ["-b", P["dusk"]]
     subprocess.run(cmd, check=True, env=ENV)
 
 
@@ -222,9 +224,6 @@ def write(path: pathlib.Path, text: str):
 def main():
     global ENV
     ENV = fontconfig_env()
-    for name, body in {"a": CONCEPT_A, "b": CONCEPT_B, "c": CONCEPT_C}.items():
-        p = write(B / "concepts" / f"concept_{name}.svg", body)
-        raster(p, B / "concepts" / f"concept_{name}.png", 512)
     logo = write(B / "logo.svg", LOGO)
     wm = write(B / "wordmark.svg", wordmark())
     raster(wm, B / "wordmark.png", 1600, 520)

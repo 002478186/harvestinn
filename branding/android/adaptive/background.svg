@@ -1,5 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="#8FD3F4"/><stop offset="1" stop-color="#DDF3FB"/></linearGradient></defs>
-<rect width="1024" height="1024" fill="url(#sky)"/><circle cx="800" cy="230" r="92" fill="#FFD86B"/>
-<path d="M0 760 Q512 610 1024 760 L1024 1024 L0 1024 Z" fill="#7CC35A"/>
-<path d="M0 880 Q300 800 600 868 T1024 850 V1024 H0 Z" fill="#6BAA4B"/></svg>
+  <stop offset="0" stop-color="#F2874B"/><stop offset="0.45" stop-color="#FFC765"/><stop offset="0.8" stop-color="#FFE9A8"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#sky)"/><g transform="translate(-230 -460) scale(1.45)"><g fill="#FFF3C4" opacity="0.30"><path d="M512 470 L3152 483 L3091 1033 Z"/><path d="M512 470 L2885 1627 L2591 2097 Z"/><path d="M512 470 L2148 2542 L1680 2838 Z"/><path d="M512 470 L1087 3047 L537 3110 Z"/><path d="M512 470 L-88 3041 L-611 2859 Z"/><path d="M512 470 L-1144 2526 L-1536 2135 Z"/><path d="M512 470 L-1872 1604 L-2056 1082 Z"/><path d="M512 470 L-2128 457 L-2067 -93 Z"/><path d="M512 470 L-1861 -687 L-1567 -1157 Z"/><path d="M512 470 L-1124 -1602 L-656 -1898 Z"/><path d="M512 470 L-63 -2107 L487 -2170 Z"/><path d="M512 470 L1112 -2101 L1635 -1919 Z"/><path d="M512 470 L2168 -1586 L2560 -1195 Z"/><path d="M512 470 L2896 -664 L3080 -142 Z"/></g>
+<circle cx="512" cy="470" r="383" fill="#FFF3C4" opacity="0.45"/><circle cx="512" cy="470" r="330" fill="#FFF1B8"/>
+<path d="M0 742 Q512 640 1024 742 V1024 H0 Z" fill="#7CC35A"/>
+<path d="M0 850 Q512 742 1024 850 V1024 H0 Z" fill="#5C9A3E"/>
+<path d="M0 960 Q190 860 380 812 L330 826 Q120 890 0 1024 Z M1024 960 Q834 860 644 812 L694 826 Q904 890 1024 1024 Z" fill="#3F7A34" opacity="0.55"/>
+<path d="M452 800 H572 Q610 900 700 1024 H324 Q414 900 452 800 Z" fill="#F0CB8A"/>
+<path d="M476 800 H548 Q566 880 600 960 Q512 1000 424 960 Q458 880 476 800 Z" fill="#FFF0BE" opacity="0.7"/></g></svg>

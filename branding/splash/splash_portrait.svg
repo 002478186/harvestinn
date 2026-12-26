@@ -2,27 +2,30 @@
 <path d="M0 2204.16 Q621.0 1989.12 1242 2204.16 V2688 H0 Z" fill="#7CC35A"/>
 <path d="M0 2419.2000000000003 Q372.59999999999997 2311.68 745.1999999999999 2392.32 T1242 2365.44 V2688 H0 Z" fill="#6BAA4B"/>
 <g transform="translate(186.3 371.7) scale(0.8490234375)">
-  <ellipse cx="512" cy="790" rx="270" ry="34" fill="#000" opacity="0.12"/>
-  <!-- body -->
-  <rect x="318" y="468" width="388" height="310" rx="14" fill="#E9B872" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M330 540 H694 M330 610 H694 M330 680 H694 M330 748 H694" stroke="#C98F4E" stroke-width="8"/>
+  <ellipse cx="512" cy="792" rx="262" ry="26" fill="#2A1A10" opacity="0.22"/>
+  <!-- body, shaded on the right -->
+  <rect x="318" y="468" width="388" height="318" rx="18" fill="#E9B872"/>
+  <path d="M612 480 H706 V768 Q706 786 688 786 H612 Z" fill="#C98F4E" opacity="0.55"/>
+  <path d="M330 498 H694 V526 H330 Z" fill="#8A5A3B" opacity="0.45"/>
+  <rect x="318" y="468" width="388" height="318" rx="18" fill="none" stroke="#4A2F1F" stroke-width="18" stroke-linejoin="round" stroke-linecap="round"/>
   <!-- gambrel roof -->
-  <path d="M262 500 L330 366 L512 288 L694 366 L762 500 Z" fill="#C8553D" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M312 478 L360 382 L512 318 L664 382 L712 478" fill="none" stroke="#E07A5F" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M250 502 L326 362 L512 280 L698 362 L774 502 Z" fill="#C8553D"/>
+  <path d="M512 280 L698 362 L774 502 H600 Z" fill="#8E3426" opacity="0.42"/>
+  <path d="M290 478 L350 374 L506 304" fill="none" stroke="#F09A78" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M250 502 L326 362 L512 280 L698 362 L774 502 Z" fill="none" stroke="#4A2F1F" stroke-width="18" stroke-linejoin="round" stroke-linecap="round"/>
   <!-- attic window -->
-  <circle cx="512" cy="410" r="44" fill="#FFE79A" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M512 370 V450 M472 410 H552" stroke="#4A2F1F" stroke-width="8"/>
+  <circle cx="512" cy="412" r="48" fill="#FFE79A" stroke="#4A2F1F" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M512 370 V454 M470 412 H554" stroke="#4A2F1F" stroke-width="11"/>
   <!-- windows -->
-  <rect x="354" y="560" width="82" height="82" rx="10" fill="#FFE79A" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <rect x="588" y="560" width="82" height="82" rx="10" fill="#FFE79A" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M395 564 V638 M358 601 H432 M629 564 V638 M592 601 H666" stroke="#4A2F1F" stroke-width="7"/>
-  <!-- door -->
-  <path d="M458 778 V666 Q458 618 512 618 Q566 618 566 666 V778 Z" fill="#8A5A3B" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <circle cx="548" cy="712" r="8" fill="#F2B84B"/>
+  <g fill="#FFE79A" stroke="#4A2F1F" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"><rect x="354" y="566" width="80" height="92" rx="14"/><rect x="590" y="566" width="80" height="92" rx="14"/></g>
+  <path d="M394 570 V654 M358 612 H430 M630 570 V654 M594 612 H666" stroke="#4A2F1F" stroke-width="10"/>
+  <!-- open door, lamplight inside -->
+  <path d="M456 786 V672 Q456 612 512 612 Q568 612 568 672 V786 Z" fill="#FFD25E" stroke="#4A2F1F" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M480 780 V684 Q480 642 512 642 Q544 642 544 684 V780 Z" fill="#FFF6D2"/>
   <!-- sprout -->
-  <path d="M512 292 C512 262 512 240 512 214" fill="none" stroke="#4A2F1F" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M512 236 C470 236 438 212 430 172 C474 168 506 192 512 236 Z" fill="#6BAA4B" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M512 222 C548 216 580 186 588 146 C546 146 514 176 512 222 Z" fill="#6BAA4B" stroke="#4A2F1F" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M512 280 V206" fill="none" stroke="#4A2F1F" stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M512 236 C456 240 416 208 408 154 C466 148 508 180 512 236 Z" fill="#7CC35A" stroke="#4A2F1F" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M512 218 C560 214 604 176 612 120 C556 120 514 160 512 218 Z" fill="#6BAA4B" stroke="#4A2F1F" stroke-width="16" stroke-linejoin="round" stroke-linecap="round"/>
 </g>
 <path transform="translate(157.49 1446.03) scale(0.18630 -0.18630)" d="M542.75 -8.75Q506.25 -8.75 490.375 2.125Q474.5 13 470.875 30.875Q467.25 48.75 467.25 68V614.25Q467.25 633.5 471.0 650.875Q474.75 668.25 490.625 679.125Q506.5 690 543.75 690Q581 690 596.5 679.125Q612 668.25 615.625 650.875Q619.25 633.5 619.25 613.25V67Q619.25 47.75 615.5 30.375Q611.75 13 595.875 2.125Q580 -8.75 542.75 -8.75ZM118.5 -8.75Q82 -8.75 66.125 2.125Q50.25 13 46.625 30.875Q43 48.75 43 68V614.25Q43 633.5 46.75 650.875Q50.5 668.25 66.375 679.125Q82.25 690 119.5 690Q156.75 690 172.25 679.125Q187.75 668.25 191.375 650.875Q195 633.5 195 613.25V67Q195 47.75 191.25 30.375Q187.5 13 171.625 2.125Q155.75 -8.75 118.5 -8.75ZM170.75 277.25V409.25H483.25L483 277.25Z" fill="#C8553D" stroke="#4A2F1F" stroke-width="60.0" stroke-linejoin="round" paint-order="stroke"/>
 <path transform="translate(280.82 1446.03) scale(0.18630 -0.18630)" d="M449 -7.75Q411.75 -7.75 394.125 5.25Q376.5 18.25 376.75 37.25L387.25 54Q380.75 44 364.0 29.5Q347.25 15 319.875 3.5Q292.5 -8 253 -8Q207 -8 165.5 12.0Q124 32 91.875 67.25Q59.75 102.5 41.125 147.5Q22.5 192.5 22.5 242.75Q22.5 291.75 41.125 336.125Q59.75 380.5 92.375 415.25Q125 450 166.125 470.0Q207.25 490 253 490Q290.25 490 316.25 479.5Q342.25 469 359.5 454.75Q376.75 440.5 385.75 427.5L377.5 441.75Q376.75 465.5 394.5 478.125Q412.25 490.75 450 490.75Q486.25 490.75 501.5 479.75Q516.75 468.75 520.375 451.0Q524 433.25 524 413.25V68Q524 48.5 520.375 30.875Q516.75 13.25 501.375 2.75Q486 -7.75 449 -7.75ZM274.5 140.75Q300.75 140.75 322.125 154.375Q343.5 168 356.375 190.875Q369.25 213.75 369.25 241.5Q369.25 270.75 356.125 293.25Q343 315.75 321.125 329.125Q299.25 342.5 272.5 342.5Q243.75 342.5 221.125 328.75Q198.5 315 185.25 292.0Q172 269 172 240.25Q172 212.75 185.625 190.25Q199.25 167.75 222.5 154.25Q245.75 140.75 274.5 140.75Z" fill="#C8553D" stroke="#4A2F1F" stroke-width="60.0" stroke-linejoin="round" paint-order="stroke"/>
