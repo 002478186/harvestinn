@@ -5,7 +5,7 @@ config_version=5
 
 config/name="HarvestInn"
 config/description="A cozy farm-to-table inn game with player trading."
-config/version="0.1.0"
+config/version="0.2.0"
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://branding/icon_256.png"
 config/features=PackedStringArray("4.7", "Mobile")
