@@ -4,6 +4,13 @@ A cozy **3D** farm-to-table game for iOS and Android. Create your farmer, walk t
 valley, buy a field, plant and harvest by hand, raise happy animals, craft goods in
 village workshops, cook for travellers at your own inn, and trade with other players online.
 
+<p>
+  <img src="docs/shots/release/title.png" width="24%" alt="Title screen over the village square">
+  <img src="docs/shots/release/harvest.png" width="24%" alt="Harvesting a field in one chain for bonus coins">
+  <img src="docs/shots/release/inn.png" width="24%" alt="The inn at lunch, with a hurried guest and a feasting guest">
+  <img src="docs/shots/release/market.png" width="24%" alt="Wren's market stall with crates of produce">
+</p>
+
 **Everything is a place:** walk *into* the inn (seated guests, Basil's stove, guest-room beds),
 every workshop (stations + shelves of finished goods) and the storehouse (your stock as crates).
 A 24-minute day/night cycle (`data/economy.json → day_night`) lights lamps, windows, stars and fireflies.
